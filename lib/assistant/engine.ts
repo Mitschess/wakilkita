@@ -49,6 +49,9 @@ export interface HistoryItem {
 }
 
 const OFFICE_KIND_LABELS: Record<OfficeKind, string> = {
+  presiden: "Presiden",
+  wakil_presiden: "Wakil Presiden",
+  menteri: "Menteri",
   gubernur: "Gubernur",
   bupati: "Bupati",
   wali_kota: "Wali Kota",

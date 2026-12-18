@@ -79,6 +79,9 @@ const CATEGORY_MAP: Record<string, string> = {
 };
 
 const OFFICE: Record<OfficeKind, { name: string; level: string; slug: string; role: string }> = {
+  presiden: { name: "Presiden", level: "national", slug: "presiden", role: "calon_presiden_wapres" },
+  wakil_presiden: { name: "Wakil Presiden", level: "national", slug: "wakil-presiden", role: "calon_presiden_wapres" },
+  menteri: { name: "Menteri", level: "national", slug: "menteri", role: "calon" },
   gubernur: { name: "Gubernur", level: "provincial", slug: "gubernur", role: "calon_gubernur" },
   bupati: { name: "Bupati", level: "regency", slug: "bupati", role: "calon_bupati" },
   wali_kota: { name: "Wali Kota", level: "city", slug: "wali-kota", role: "calon_wali_kota" },
@@ -159,6 +162,18 @@ export function buildSeed(opts: SeedOptions): SeedData {
       }
       return { orgId: id, regionId: provinceId(province) };
     }
+    if (kind === "presiden" || kind === "wakil_presiden" || kind === "menteri") {
+      const id = uuid("org:pemerintah-ri");
+      if (!orgs.has(id)) {
+        orgs.set(id, {
+          id, parent_id: null, region_id: countryId,
+          name: "Pemerintah Republik Indonesia", slug: "pemerintah-ri",
+          organization_type: "national_government", description: null, website_url: "https://www.indonesia.go.id",
+          is_active: true,
+        });
+      }
+      return { orgId: id, regionId: countryId };
+    }
     if (kind === "gubernur") {
       const id = uuid(`org:provinsi:${province}`);
       const regionId = provinceId(province);
@@ -189,7 +204,8 @@ export function buildSeed(opts: SeedOptions): SeedData {
     if (!positions.has(id)) {
       positions.set(id, {
         id, name: o.name, slug: o.slug, position_level: o.level,
-        position_type: kind === "anggota_dpr" ? "legislative" : "executive", description: null, is_elected: true,
+        position_type: kind === "anggota_dpr" ? "legislative" : "executive", description: null,
+        is_elected: kind !== "menteri",
       });
     }
     return id;
@@ -330,7 +346,7 @@ export function buildSeed(opts: SeedOptions): SeedData {
     candidacies.set(candidacyId, {
       id: candidacyId, person_id: personId, election_id: electionId, party_id: partyIdFor(c),
       constituency_id: constituencyId, candidate_number: null, candidacy_role: role,
-      result_status: office ? (isPaw ? "pengganti_antar_waktu" : "terpilih") : null,
+      result_status: c.electionResult ?? (office ? (isPaw ? "pengganti_antar_waktu" : "terpilih") : null),
       vote_count: nz(office?.votes), vision_mission: nz(c.visionMission), programs: c.programs, is_published: true,
     });
 

@@ -100,7 +100,13 @@ export function CandidateProfile({ candidate, partyHref }: { candidate: Candidat
   ).filter((t) => t.count === undefined || t.count > 0);
 
   const deputyLabel =
-    office?.kind === "gubernur" ? "Wakil gubernur" : office?.kind === "bupati" ? "Wakil bupati" : "Wakil wali kota";
+    office?.kind === "presiden"
+      ? "Wakil presiden"
+      : office?.kind === "gubernur"
+        ? "Wakil gubernur"
+        : office?.kind === "bupati"
+          ? "Wakil bupati"
+          : "Wakil wali kota";
   const facts = (
     office
       ? [

@@ -154,7 +154,14 @@ export interface IssueStance {
   verifiedNews: VerifiedNews[];
 }
 
-export type OfficeKind = "gubernur" | "bupati" | "wali_kota" | "anggota_dpr";
+export type OfficeKind =
+  | "presiden"
+  | "wakil_presiden"
+  | "menteri"
+  | "gubernur"
+  | "bupati"
+  | "wali_kota"
+  | "anggota_dpr";
 
 export interface CurrentOffice {
   kind: OfficeKind;
@@ -191,6 +198,8 @@ export interface Candidate {
   performanceMetrics: PerformanceMetric[];
   issueStances?: IssueStance[];
   currentOffice?: CurrentOffice;
+  // Hasil pemilu yang tercatat di `election` (mis. Pilpres 2024). Kosong = belum diketahui.
+  electionResult?: "terpilih" | "tidak_terpilih";
   // "directory" = profil ringkas dari direktori pejabat (belum ada rekam jejak rinci)
   profileDepth?: "full" | "directory";
   updatedAt: string;

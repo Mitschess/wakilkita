@@ -359,6 +359,9 @@ function buildDprMember(m: DprMemberRecord): Candidate {
 }
 
 export const OFFICE_KIND_LABELS: Record<CurrentOffice["kind"], string> = {
+  presiden: "Presiden",
+  wakil_presiden: "Wakil Presiden",
+  menteri: "Menteri",
   gubernur: "Gubernur",
   bupati: "Bupati",
   wali_kota: "Wali Kota",

@@ -10,6 +10,7 @@ export const profiledCandidates: Candidate[] = [
     id: "c-001",
     name: "Anies Rasyid Baswedan",
     slug: "anies-baswedan",
+    electionResult: "tidak_terpilih",
     photoUrl: "/images/anies.jpg",
     party: {
       id: "p-005",
@@ -33,7 +34,7 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Anies Rasyid Baswedan adalah akademisi dan politikus Indonesia yang menjabat sebagai Gubernur DKI Jakarta periode 2017–2022 serta Menteri Pendidikan dan Kebudayaan RI periode 2014–2016.",
+      "Anies Rasyid Baswedan adalah akademisi dan politikus Indonesia yang pernah menjabat Gubernur DKI Jakarta periode 2017–2022 serta Menteri Pendidikan dan Kebudayaan RI periode 2014–2016. Ia maju sebagai calon presiden bersama Muhaimin Iskandar di Pilpres 2024 namun tidak terpilih, dan saat ini tidak memegang jabatan publik.",
     education: [
       "S1 Ekonomi — Universitas Gadjah Mada (1995)",
       "M.P.P. Kebijakan Publik — University of Maryland, USA (1998)",
@@ -231,6 +232,15 @@ export const profiledCandidates: Candidate[] = [
     id: "c-002",
     name: "Muhaimin Iskandar",
     slug: "muhaimin-iskandar",
+    electionResult: "tidak_terpilih",
+    currentOffice: {
+      kind: "menteri",
+      title: "Menteri Koordinator Bidang Pemberdayaan Masyarakat",
+      region: "Kabinet Merah Putih",
+      province: "Nasional",
+      startDate: "2024-10-21",
+      endDate: "2029-10-20",
+    },
     photoUrl: "/images/muhaimin.jpg",
     party: {
       id: "p-004",
@@ -254,18 +264,20 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Dr. (H.C.) H. Abdul Muhaimin Iskandar, M.Si. adalah politikus Indonesia yang menjabat sebagai Wakil Ketua DPR RI periode 2019–2024, Menteri Tenaga Kerja dan Transmigrasi RI (2009–2014), serta Ketua Umum PKB.",
+      "Dr. (H.C.) H. Abdul Muhaimin Iskandar, M.Si. adalah Menteri Koordinator Bidang Pemberdayaan Masyarakat dalam Kabinet Merah Putih sejak 21 Oktober 2024 dan Ketua Umum PKB. Ia maju sebagai calon wakil presiden bersama Anies Baswedan di Pilpres 2024 namun tidak terpilih. Sebelumnya ia menjabat Wakil Ketua DPR RI (2019–2024) dan Menteri Tenaga Kerja dan Transmigrasi RI (2009–2014).",
     education: [
       "S1 FISIPOL — Universitas Gadjah Mada (1991)",
       "S2 Manajemen — Universitas Indonesia (2001)",
       "Doctor Honoris Causa — Universitas Airlangga (2017)",
     ],
     occupation: [
+      "Menko Pemberdayaan Masyarakat RI (2024–sekarang)",
       "Wakil Ketua DPR RI (2019–2024)",
       "Ketua Umum PKB (2005–sekarang)",
       "Menteri Tenaga Kerja & Transmigrasi RI (2009–2014)",
     ],
     publicPositions: [
+      "Menteri Koordinator Bidang Pemberdayaan Masyarakat (2024–2029)",
       "Wakil Ketua DPR RI (2019–2024 & 1999–2009)",
       "Menakertrans RI (2009–2014)",
       "Ketua Umum PKB",
@@ -345,6 +357,17 @@ export const profiledCandidates: Candidate[] = [
     id: "c-003",
     name: "Prabowo Subianto",
     slug: "prabowo-subianto",
+    electionResult: "terpilih",
+    currentOffice: {
+      kind: "presiden",
+      title: "Presiden Republik Indonesia",
+      region: "Indonesia",
+      province: "Nasional",
+      startDate: "2024-10-20",
+      endDate: "2029-10-20",
+      deputy: "Gibran Rakabuming Raka",
+      votes: 96214691,
+    },
     photoUrl: "/images/Prabowo.jpg",
     party: {
       id: "p-003",
@@ -368,17 +391,19 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Prabowo Subianto Djojohadikusumo adalah purnawirawan Letnan Jenderal TNI, Menteri Pertahanan Republik Indonesia ke-26, dan Ketua Umum Partai Gerindra.",
+      "Prabowo Subianto Djojohadikusumo adalah Presiden ke-8 Republik Indonesia yang dilantik pada 20 Oktober 2024 setelah memenangkan Pilpres 2024 bersama Gibran Rakabuming Raka. Ia purnawirawan Letnan Jenderal TNI, Menteri Pertahanan RI ke-26 (2019–2024), dan Ketua Umum Partai Gerindra.",
     education: [
       "Akademi Militer (AKABRI) Magelang (1974)",
       "Sekolah Staf dan Komando TNI AD (Seskoad)",
     ],
     occupation: [
+      "Presiden Republik Indonesia (2024–sekarang)",
       "Menteri Pertahanan RI (2019–2024)",
       "Ketua Umum Partai Gerindra (2014–sekarang)",
       "Danjen Kopassus (1995–1998)",
     ],
     publicPositions: [
+      "Presiden ke-8 Republik Indonesia (2024–2029)",
       "Menteri Pertahanan Republik Indonesia (2019–2024)",
       "Ketua Umum HKTI",
       "Ketua Umum IPSI",
@@ -517,6 +542,16 @@ export const profiledCandidates: Candidate[] = [
     id: "c-004",
     name: "Gibran Rakabuming Raka",
     slug: "gibran-rakabuming",
+    electionResult: "terpilih",
+    currentOffice: {
+      kind: "wakil_presiden",
+      title: "Wakil Presiden Republik Indonesia",
+      region: "Indonesia",
+      province: "Nasional",
+      startDate: "2024-10-20",
+      endDate: "2029-10-20",
+      votes: 96214691,
+    },
     photoUrl: "/images/gibran.webp",
     party: {
       id: "p-002",
@@ -540,16 +575,18 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Gibran Rakabuming Raka adalah pengusaha Indonesia yang menjabat sebagai Wali Kota Surakarta (Solo) periode 2021–2024 sebelum maju dalam Pemilu 2024.",
+      "Gibran Rakabuming Raka adalah Wakil Presiden ke-14 Republik Indonesia yang dilantik pada 20 Oktober 2024 setelah memenangkan Pilpres 2024 bersama Prabowo Subianto. Sebelumnya ia menjabat Wali Kota Surakarta (Solo) periode 2021–2024.",
     education: [
       "Management Development Institute of Singapore (MDIS) (2007)",
       "UTS Insearch, Sydney, Australia (2010)",
     ],
     occupation: [
+      "Wakil Presiden Republik Indonesia (2024–sekarang)",
       "Wali Kota Surakarta / Solo (2021–2024)",
       "Founder Markobar & Chili Pari Catering (2010–2020)",
     ],
     publicPositions: [
+      "Wakil Presiden ke-14 Republik Indonesia (2024–2029)",
       "Wali Kota Surakarta (2021–2024)",
     ],
     organizations: [
@@ -627,6 +664,7 @@ export const profiledCandidates: Candidate[] = [
     id: "c-005",
     name: "Ganjar Pranowo",
     slug: "ganjar-pranowo",
+    electionResult: "tidak_terpilih",
     photoUrl: "/images/ganjar.jpg",
     party: {
       id: "p-001",
@@ -650,7 +688,7 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Ganjar Pranowo adalah politikus Indonesia yang menjabat sebagai Gubernur Jawa Tengah selama dua periode (2013–2023) dan mantan anggota DPR RI periode 2004–2013.",
+      "Ganjar Pranowo adalah politikus PDI Perjuangan yang pernah menjabat Gubernur Jawa Tengah selama dua periode (2013–2023) dan anggota DPR RI periode 2004–2013. Ia maju sebagai calon presiden bersama Mahfud MD di Pilpres 2024 namun tidak terpilih, dan saat ini tidak memegang jabatan publik.",
     education: [
       "S1 Hukum — Universitas Gadjah Mada (1995)",
       "S2 Ilmu Politik — Universitas Indonesia (2013)",
@@ -797,6 +835,7 @@ export const profiledCandidates: Candidate[] = [
     id: "c-006",
     name: "Prof. Dr. H. M. Mahfud MD",
     slug: "mahfud-md",
+    electionResult: "tidak_terpilih",
     photoUrl: "/images/mahfud.jpg",
     party: {
       id: "p-indep",
@@ -820,7 +859,7 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Prof. Dr. Mohammad Mahfud Mahmodin, S.H., S.U., M.I.P. adalah akademisi dan pakar hukum tata negara yang menjabat sebagai Menko Polhukam RI (2019–2024) serta Ketua Mahkamah Konstitusi RI (2008–2013).",
+      "Prof. Dr. Mohammad Mahfud Mahmodin, S.H., S.U., M.I.P. adalah akademisi dan pakar hukum tata negara yang pernah menjabat Menko Polhukam RI (Oktober 2019–Februari 2024) serta Ketua Mahkamah Konstitusi RI (2008–2013). Ia mundur dari kabinet untuk maju sebagai calon wakil presiden bersama Ganjar Pranowo di Pilpres 2024 namun tidak terpilih.",
     education: [
       "S1 Hukum Tata Negara — Universitas Islam Indonesia (1983)",
       "S1 Sastra Arab — Universitas Gadjah Mada (1983)",
@@ -985,20 +1024,21 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-002",
     },
     biography:
-      "Dra. Hj. Khofifah Indar Parawansa, M.Si. adalah politikus Indonesia yang menjabat sebagai Gubernur Jawa Timur periode 2019–2024, Menteri Sosial RI (2014–2018), Menteri Pemberdayaan Perempuan (1999–2001), dan Ketua Umum PP Muslimat NU.",
+      "Dra. Hj. Khofifah Indar Parawansa, M.Si. adalah Gubernur Jawa Timur periode 2025–2030 setelah terpilih kembali di Pilkada 2024. Ia juga menjabat Gubernur Jawa Timur periode 2019–2024, Menteri Sosial RI (2014–2018), Menteri Pemberdayaan Perempuan (1999–2001), dan Ketua Umum PP Muslimat NU.",
     education: [
       "S1 Ilmu Politik — Universitas Airlangga (1990)",
       "S1 Komunikasi — STIKOSA AWS Surabaya (1991)",
       "S2 Ilmu Politik — Universitas Indonesia (1997)",
     ],
     occupation: [
+      "Gubernur Jawa Timur (2025–sekarang)",
       "Gubernur Jawa Timur (2019–2024)",
       "Menteri Sosial RI (2014–2018)",
       "Ketua Umum PP Muslimat NU (2000–sekarang)",
       "Menteri Negara Pemberdayaan Perempuan RI (1999–2001)",
     ],
     publicPositions: [
-      "Gubernur Jawa Timur (2019–2024)",
+      "Gubernur Jawa Timur (2 periode: 2019–2024 & 2025–2030)",
       "Menteri Sosial RI (2014–2018)",
       "Wakil Ketua DPR RI (1999)",
     ],
@@ -1090,6 +1130,7 @@ export const profiledCandidates: Candidate[] = [
     id: "c-008",
     name: "Emil Elestianto Dardak",
     slug: "emil-dardak",
+    electionResult: "terpilih",
     photoUrl: "/images/emil_elestianto.jpg",
     party: {
       id: "p-008",
@@ -1113,19 +1154,20 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-002",
     },
     biography:
-      "Dr. Emil Elestianto Dardak, M.Sc. adalah ekonom dan politikus Indonesia yang menjabat sebagai Wakil Gubernur Jawa Timur periode 2019–2024, Bupati Trenggalek (2016–2019), serta Presiden President Organization of Regional Infrastructure.",
+      "Dr. Emil Elestianto Dardak, M.Sc. adalah ekonom dan politikus Partai Demokrat yang menjabat Wakil Gubernur Jawa Timur periode 2025–2030 mendampingi Khofifah Indar Parawansa, setelah sebelumnya menjabat Wakil Gubernur periode 2019–2024 dan Bupati Trenggalek (2016–2019).",
     education: [
       "S1 Ekonomi — UNSW Australia (2001)",
       "S2 Pembangunan Ekonomi — Ritsumeikan Asia Pacific University, Japan (2004)",
       "S3 Pembangunan Ekonomi (Doktor Termuda Usia 22 Tahun) — APU Japan (2006)",
     ],
     occupation: [
+      "Wakil Gubernur Jawa Timur (2025–sekarang)",
       "Wakil Gubernur Jawa Timur (2019–2024)",
       "Bupati Trenggalek (2016–2019)",
       "Chief Coordination Officer World Bank / PT Penjaminan Infrastruktur Indonesia",
     ],
     publicPositions: [
-      "Wakil Gubernur Jawa Timur (2019–2024)",
+      "Wakil Gubernur Jawa Timur (2 periode: 2019–2024 & 2025–2030)",
       "Bupati Trenggalek (2016–2019)",
       "Ketua DPD Partai Demokrat Jawa Timur",
     ],
@@ -1363,19 +1405,20 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Dr. (H.C.) Puan Maharani Nakshatra Kusyala Devi, S.Sos. adalah politikus Indonesia yang menjabat sebagai Ketua DPR RI perempuan pertama (2019–2024) dan Menko PMK RI (2014–2019).",
+      "Dr. (H.C.) Puan Maharani Nakshatra Kusyala Devi, S.Sos. adalah Ketua DPR RI periode 2024–2029. Ia perempuan pertama yang menjabat Ketua DPR RI (sejak 2019) dan pernah menjabat Menko PMK RI (2014–2019).",
     education: [
       "S1 Komunikasi — Universitas Indonesia (1997)",
       "Doctor Honoris Causa — Universitas Diponegoro & PKNU Korea Selatan",
     ],
     occupation: [
+      "Ketua DPR RI (2024–sekarang)",
       "Ketua DPR RI (2019–2024)",
       "Menteri Koordinator Pembangunan Manusia & Kebudayaan RI (2014–2019)",
       "Anggota DPR RI (2009–2014)",
       "Ketua DPP PDI Perjuangan",
     ],
     publicPositions: [
-      "Ketua DPR RI (2019–2024)",
+      "Ketua DPR RI (2 periode: 2019–2024 & 2024–2029)",
       "Menko PMK RI (2014–2019)",
       "Ketua Fraksi PDI Perjuangan DPR RI (2012–2014)",
     ],
@@ -1500,7 +1543,7 @@ export const profiledCandidates: Candidate[] = [
       electionId: "e-001",
     },
     biography:
-      "Prof. Dr. Ir. H. Sufmi Dasco Ahmad, S.H., M.H. adalah politikus dan pengusaha Indonesia yang menjabat sebagai Wakil Ketua DPR RI bidang Ekonomi dan Keuangan (2019–2024) serta Ketua Harian DPP Partai Gerindra.",
+      "Prof. Dr. Ir. H. Sufmi Dasco Ahmad, S.H., M.H. adalah politikus Partai Gerindra yang menjabat Wakil Ketua DPR RI periode 2024–2029, setelah sebelumnya menjabat Wakil Ketua DPR RI periode 2019–2024. Ia juga Ketua Harian DPP Partai Gerindra.",
     education: [
       "S1 Teknik Pertambangan — Universitas Islam Bandung (1993)",
       "S1 Hukum — Universitas Fakultas Hukum Universitas Jakarta (2008)",
@@ -1508,13 +1551,14 @@ export const profiledCandidates: Candidate[] = [
       "S3 Ilmu Hukum — Universitas Islam Bandung (2015)",
     ],
     occupation: [
+      "Wakil Ketua DPR RI (2024–sekarang)",
       "Wakil Ketua DPR RI (2019–2024)",
       "Ketua Harian DPP Partai Gerindra (2020–sekarang)",
       "Ketua Mahkamah Kehormatan Dewan (MKD) DPR RI (2014–2019)",
       "Guru Besar Universitas Pakuan (2022–sekarang)",
     ],
     publicPositions: [
-      "Wakil Ketua DPR RI (2019–2024)",
+      "Wakil Ketua DPR RI (2 periode: 2019–2024 & 2024–2029)",
       "Ketua MKD DPR RI (2014–2019)",
       "Ketua Harian DPP Partai Gerindra",
     ],
