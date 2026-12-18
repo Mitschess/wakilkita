@@ -98,7 +98,7 @@ export default function Home() {
         />
         <div aria-hidden className="pointer-events-none absolute -left-32 top-10 h-[420px] w-[420px] rounded-full bg-sage/10 blur-3xl" />
 
-        <Container className="relative grid grid-cols-1 gap-10 [&>*]:min-w-0 pb-12 pt-10 sm:pt-14 lg:grid-cols-[1.08fr_0.92fr] lg:gap-14 lg:pb-0 lg:pt-0">
+        <Container className="relative grid grid-cols-1 gap-10 [&>*]:min-w-0 pb-10 pt-10 sm:pt-14 lg:grid-cols-[1.06fr_0.94fr] lg:gap-16 lg:pb-0 lg:pt-0">
           <div className="flex flex-col justify-center lg:py-20">
             <p className="inline-flex w-fit items-center gap-2 rounded-full border border-line bg-cream px-3 py-1.5 text-[12.5px] text-ink-soft animate-fade-in">
               <span className="relative flex h-2 w-2">
@@ -139,13 +139,16 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="relative hidden h-[640px] lg:block">
+          <div className="relative hidden h-[480px] sm:block md:h-[540px] lg:h-[640px]">
             <FaceWall columns={columns} />
           </div>
         </Container>
 
-        <div className="relative pb-10 lg:hidden">
+        <div className="relative pb-10 sm:hidden">
           <FaceStrip people={strip} />
+          <p className="mt-1 text-center text-[11px] font-medium text-ink-muted">
+            Geser atau scroll untuk menjelajah · ketuk kartu untuk profil
+          </p>
         </div>
       </section>
 
