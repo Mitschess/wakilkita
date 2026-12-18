@@ -177,7 +177,7 @@ function AssistantMessage({
       </span>
       <div className="min-w-0 flex-1 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[13px] font-semibold text-ink">Asisten Politrack</span>
+          <span className="text-[13px] font-semibold text-ink">Asisten WakilKita</span>
           {mode && (
             <span className="inline-flex items-center gap-1 rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-ink-muted">
               <mode.icon className="h-3 w-3" /> {mode.label}
@@ -339,7 +339,7 @@ function AssistantChat() {
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-signal">
               <Sparkles className="h-5 w-5" />
             </span>
-            <h1 className="font-display text-2xl font-medium leading-tight tracking-tight">Asisten Politrack</h1>
+            <h1 className="font-display text-2xl font-medium leading-tight tracking-tight">Asisten WakilKita</h1>
             <p className="text-[13px] leading-relaxed text-brand-300">
               Menjawab dari direktori 1.100+ pejabat, data partai, isu, dan glosarium — lalu
               dilengkapi ringkasan Wikipedia secara langsung.
@@ -394,7 +394,7 @@ function AssistantChat() {
               <Sparkles className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-[14px] font-semibold text-ink">Asisten Politrack</p>
+              <p className="text-[14px] font-semibold text-ink">Asisten WakilKita</p>
               <p className="text-[11px] text-ink-muted">Data internal + Wikipedia</p>
             </div>
           </div>

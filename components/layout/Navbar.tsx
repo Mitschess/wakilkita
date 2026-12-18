@@ -56,9 +56,9 @@ export const Navbar: React.FC = () => {
           }`}
         >
           <Link href="/" className="flex shrink-0 items-center gap-2 pl-1" onClick={() => setMobileOpen(false)}>
-            <Image src="/logo.svg" alt="" width={26} height={26} className="h-7 w-auto" priority />
+            <Image src="/logo-wakilkita.png" alt="" width={28} height={28} className="h-7 w-auto" priority />
             <span className="font-display text-[19px] font-semibold tracking-tight text-ink">
-              Politrack
+              WakilKita
             </span>
           </Link>
 

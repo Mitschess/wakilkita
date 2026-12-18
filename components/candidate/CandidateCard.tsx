@@ -70,7 +70,7 @@ export const CandidateCard: React.FC<Props> = ({ candidate }) => {
 
       <button
         type="button"
-        onClick={() => toggleCandidate(candidate.id)}
+        onClick={() => toggleCandidate(candidate.id, candidate)}
         aria-pressed={selected}
         title={selected ? "Hapus dari perbandingan" : "Tambahkan ke perbandingan"}
         className={`absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur transition-all ${

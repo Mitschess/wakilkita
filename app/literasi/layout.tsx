@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Literasi politik — Politrack",
+  title: "Literasi politik — WakilKita",
   description: "Artikel singkat dan glosarium istilah pemilu, lembaga negara, dan tata kelola pemerintahan.",
 };
 

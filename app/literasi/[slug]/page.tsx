@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Clock, PenLine, Sparkles } from "lucide-react";
-import { getArticleBySlug, mockArticles } from "@/lib/data/articles";
+import { mockArticles } from "@/lib/data/articles";
+import { fetchAllArticles, fetchArticleBySlug } from "@/lib/db/repository";
 import { Markdown, extractHeadings } from "@/components/literacy/Markdown";
 import { Card, Container, Crumbs } from "@/components/ui/kit";
 
@@ -14,10 +15,10 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const article = await fetchArticleBySlug(slug);
   return article
-    ? { title: `${article.title} — Literasi Politrack`, description: article.excerpt }
-    : { title: "Artikel tidak ditemukan — Politrack" };
+    ? { title: `${article.title} — Literasi WakilKita`, description: article.excerpt }
+    : { title: "Artikel tidak ditemukan — WakilKita" };
 }
 
 const formatDate = (iso: string) =>
@@ -25,13 +26,16 @@ const formatDate = (iso: string) =>
 
 export default async function ArticleDetailPage({ params }: Props) {
   const { slug } = await params;
-  const article = getArticleBySlug(slug);
+  const [article, { articles }] = await Promise.all([
+    fetchArticleBySlug(slug),
+    fetchAllArticles(),
+  ]);
   if (!article) notFound();
 
   const headings = extractHeadings(article.content);
   const related = [
-    ...mockArticles.filter((a) => a.id !== article.id && a.category === article.category),
-    ...mockArticles.filter((a) => a.id !== article.id && a.category !== article.category),
+    ...articles.filter((a) => a.id !== article.id && a.category === article.category),
+    ...articles.filter((a) => a.id !== article.id && a.category !== article.category),
   ].slice(0, 3);
 
   return (

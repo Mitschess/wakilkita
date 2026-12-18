@@ -1,5 +1,5 @@
 // ============================================================
-// POLITRACK — Asisten informasi politik tanpa LLM berbayar.
+// WakilKita — Asisten informasi politik tanpa LLM berbayar.
 // Menjawab dari data internal (kandidat, pejabat, partai, isu, literasi)
 // lalu melengkapi dengan ringkasan Wikipedia yang diambil secara langsung.
 // ============================================================
@@ -419,7 +419,7 @@ const POLITICAL_HINTS = [
 function guardReply(): AssistantReply {
   return {
     content:
-      "POLITRACK tidak memberikan rekomendasi atau menilai kandidat mana yang terbaik.\n\nSesuai prinsip netralitas, kami menyajikan rekam jejak, janji, dan sumber yang bisa diperiksa sendiri. Gunakan fitur Bandingkan untuk melihat beberapa kandidat berdampingan, lalu putuskan berdasarkan nilai dan kebutuhanmu.",
+      "WakilKita tidak memberikan rekomendasi atau menilai kandidat mana yang terbaik.\n\nSesuai prinsip netralitas, kami menyajikan rekam jejak, janji, dan sumber yang bisa diperiksa sendiri. Gunakan fitur Bandingkan untuk melihat beberapa kandidat berdampingan, lalu putuskan berdasarkan nilai dan kebutuhanmu.",
     sources: [],
     cards: [{ kind: "article", title: "Bandingkan kandidat", subtitle: "Lihat profil berdampingan", href: "/bandingkan" }],
     suggestions: ["Apa program unggulan Anies Baswedan?", "Apa janji politik Prabowo Subianto?"],
@@ -435,7 +435,7 @@ function smalltalk(q: string): AssistantReply | null {
   if (who.some((w) => trimmed.includes(w))) {
     return {
       content:
-        "Saya asisten informasi POLITRACK. Saya menjawab dari basis data internal — 1.100+ profil gubernur, bupati, wali kota, anggota DPR RI, dan kandidat, plus data partai, isu strategis, dan glosarium pemilu — lalu melengkapinya dengan ringkasan Wikipedia yang diambil langsung.\n\nSaya tidak memakai model AI berbayar dan tidak memberi rekomendasi pilihan politik.",
+        "Saya asisten informasi WakilKita. Saya menjawab dari basis data internal — 1.100+ profil gubernur, bupati, wali kota, anggota DPR RI, dan kandidat, plus data partai, isu strategis, dan glosarium pemilu — lalu melengkapinya dengan ringkasan Wikipedia yang diambil langsung.\n\nSaya tidak memakai model AI berbayar dan tidak memberi rekomendasi pilihan politik.",
       sources: [],
       cards: [],
       suggestions: STARTER_SUGGESTIONS,
@@ -648,7 +648,7 @@ export async function answer(message: string, history: HistoryItem[] = []): Prom
     const summary = titles.length ? await wikiSummary(titles[0]) : null;
     if (summary) {
       return {
-        content: `Data internal POLITRACK belum memuat topik ini, jadi berikut ringkasan dari Wikipedia:\n\n**${summary.title}**${summary.description ? ` — ${summary.description}` : ""}\n${summary.extract}`,
+        content: `Data internal WakilKita belum memuat topik ini, jadi berikut ringkasan dari Wikipedia:\n\n**${summary.title}**${summary.description ? ` — ${summary.description}` : ""}\n${summary.extract}`,
         sources: mergeSources([wikiSource(summary)], matchVerifiedSources(message, 2), 3),
         cards: titles.slice(1).map((t) => ({
           kind: "wiki" as const,
@@ -665,7 +665,7 @@ export async function answer(message: string, history: HistoryItem[] = []): Prom
 
   return {
     content:
-      "Maaf, saya belum menemukan jawabannya di data POLITRACK maupun Wikipedia. Coba sebut nama tokoh, partai, provinsi, kabupaten/kota, dapil, atau istilah pemilu secara lebih spesifik.",
+      "Maaf, saya belum menemukan jawabannya di data WakilKita maupun Wikipedia. Coba sebut nama tokoh, partai, provinsi, kabupaten/kota, dapil, atau istilah pemilu secara lebih spesifik.",
     sources: [],
     cards: [],
     suggestions: STARTER_SUGGESTIONS,

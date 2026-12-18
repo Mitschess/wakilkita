@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Panduan pemilu — Politrack",
+  title: "Panduan pemilu — WakilKita",
   description: "Panduan pemilih: cek DPT, kenali dapil, simulasi TPS, tips anti-hoaks, dan FAQ pemilih merantau.",
 };
 

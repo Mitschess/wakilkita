@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
-import { mockParties } from "@/lib/data/parties";
-import { mockCandidates } from "@/lib/data/candidates";
+import { fetchAllCandidatesSummary, fetchAllParties } from "@/lib/db/repository";
 import { PartyExplorer } from "@/components/partai/PartyExplorer";
 import { Container, PageHeader, StatRow } from "@/components/ui/kit";
 
 export const metadata: Metadata = {
-  title: "Partai politik — Politrack",
+  title: "Partai politik — WakilKita",
   description: "Profil, kursi DPR, rekam jejak, dan kader yang menjabat dari partai-partai di DPR RI.",
 };
 
-export default function PartyPage() {
-  const parties = [...mockParties].sort((a, b) => b.dprSeats2024 - a.dprSeats2024);
+export default async function PartyPage() {
+  const [{ parties: rawParties }, { candidates }] = await Promise.all([
+    fetchAllParties(),
+    fetchAllCandidatesSummary(),
+  ]);
+  const parties = [...rawParties].sort((a, b) => b.dprSeats2024 - a.dprSeats2024);
   const totalSeats = parties.reduce((sum, p) => sum + p.dprSeats2024, 0);
-  const officialCounts = mockCandidates.reduce<Record<string, number>>((acc, c) => {
+  const officialCounts = candidates.reduce<Record<string, number>>((acc, c) => {
     acc[c.party.shortName] = (acc[c.party.shortName] ?? 0) + 1;
     return acc;
   }, {});

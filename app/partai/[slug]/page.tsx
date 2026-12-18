@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
-import { getPartyBySlug } from "@/lib/data/parties";
-import { mockCandidates } from "@/lib/data/candidates";
+import { fetchAllCandidatesSummary, fetchPartyBySlug } from "@/lib/db/repository";
 import { OFFICE_KIND_LABELS } from "@/lib/data/officials";
 import type { OfficeKind } from "@/lib/types";
 import { PartyProfile } from "@/components/partai/PartyProfile";
@@ -16,18 +15,21 @@ const KIND_ORDER: OfficeKind[] = ["gubernur", "wali_kota", "bupati", "anggota_dp
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const party = getPartyBySlug(slug);
+  const party = await fetchPartyBySlug(slug);
   return party
-    ? { title: `${party.name} (${party.shortName}) — Politrack`, description: party.description.slice(0, 160) }
-    : { title: "Partai tidak ditemukan — Politrack" };
+    ? { title: `${party.name} (${party.shortName}) — WakilKita`, description: party.description.slice(0, 160) }
+    : { title: "Partai tidak ditemukan — WakilKita" };
 }
 
 export default async function PartyDetailPage({ params }: Props) {
   const { slug } = await params;
-  const party = getPartyBySlug(slug);
+  const [party, { candidates }] = await Promise.all([
+    fetchPartyBySlug(slug),
+    fetchAllCandidatesSummary(),
+  ]);
   if (!party) notFound();
 
-  const cadres = mockCandidates.filter((c) => c.party.shortName === party.shortName);
+  const cadres = candidates.filter((c) => c.party.shortName === party.shortName);
   const byKind = KIND_ORDER.map((kind) => ({
     kind,
     count: cadres.filter((c) => c.currentOffice?.kind === kind).length,

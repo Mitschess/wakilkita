@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCandidateBySlug, mockCandidates } from "@/lib/data/candidates";
-import { mockParties } from "@/lib/data/parties";
+import {
+  fetchAllCandidatesSummary,
+  fetchAllParties,
+  fetchCandidateBySlug,
+} from "@/lib/db/repository";
 import { CandidateProfile } from "@/components/candidate/CandidateProfile";
 import { CandidateCard } from "@/components/candidate/CandidateCard";
 import { ArrowLink, Container, SectionHeading } from "@/components/ui/kit";
@@ -10,29 +13,33 @@ type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const candidate = getCandidateBySlug(slug);
-  if (!candidate) return { title: "Profil tidak ditemukan — Politrack" };
+  const candidate = await fetchCandidateBySlug(slug);
+  if (!candidate) return { title: "Profil tidak ditemukan — WakilKita" };
   const role = candidate.currentOffice?.title ?? candidate.election.name;
   return {
-    title: `${candidate.name} — ${role} | Politrack`,
+    title: `${candidate.name} — ${role} | WakilKita`,
     description: `Profil ${candidate.name} (${candidate.party.shortName}): jabatan, rekam jejak, dan sumber publik.`,
   };
 }
 
 export default async function CandidateDetailPage({ params }: Props) {
   const { slug } = await params;
-  const candidate = getCandidateBySlug(slug);
+  const [candidate, { parties }, { candidates }] = await Promise.all([
+    fetchCandidateBySlug(slug),
+    fetchAllParties(),
+    fetchAllCandidatesSummary(),
+  ]);
   if (!candidate) notFound();
 
   const party =
-    mockParties.find((p) => p.id === candidate.party.id) ??
-    mockParties.find((p) => p.shortName.toLowerCase() === candidate.party.shortName.toLowerCase());
+    parties.find((p) => p.id === candidate.party.id) ??
+    parties.find((p) => p.shortName.toLowerCase() === candidate.party.shortName.toLowerCase());
   const partyHref = party ? `/partai/${party.slug}` : "/partai";
 
   // Pejabat lain dari provinsi yang sama: utamakan wilayah yang sama, lalu jabatan yang sama
   const province = candidate.currentOffice?.province ?? candidate.constituency.province;
   const region = candidate.currentOffice?.region ?? candidate.constituency.name;
-  const related = mockCandidates
+  const related = candidates
     .filter((c) => c.id !== candidate.id && (c.currentOffice?.province ?? c.constituency.province) === province)
     .map((c) => ({
       c,

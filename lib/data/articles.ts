@@ -36,7 +36,7 @@ Setiap daerah pemilihan memiliki kuota kursi tertentu. Pembagian dapil ditentuka
 - Peraturan KPU terkait
     `,
     category: "Pemilu",
-    author: "Tim POLITRACK",
+    author: "Tim WakilKita",
     publishedAt: "2026-07-01",
     readTime: 5,
     tags: ["pemilu", "demokrasi", "KPU", "legislatif"],
@@ -90,7 +90,7 @@ Di era digital, informasi politik dapat tersebar luas tanpa proses verifikasi. K
 | 7 | Sumber sekunder lainnya | Blog, media sosial |
     `,
     category: "Hoax & Disinformasi",
-    author: "Tim POLITRACK",
+    author: "Tim WakilKita",
     publishedAt: "2026-07-15",
     readTime: 7,
     tags: ["verifikasi", "hoax", "literasi-digital", "sumber"],
@@ -129,7 +129,7 @@ Memahami fungsi DPRD membantu pemilih menilai kinerja wakil rakyat mereka. Apaka
 - Aspirasi yang diperjuangkan
     `,
     category: "Lembaga Negara",
-    author: "Tim POLITRACK",
+    author: "Tim WakilKita",
     publishedAt: "2026-07-20",
     readTime: 4,
     tags: ["DPRD", "legislatif", "pemerintahan-daerah"],
@@ -160,12 +160,12 @@ Pernyataan yang mengandung penilaian, pandangan, atau interpretasi subjektif.
 3. **Apakah ada data pendukung?** Angka dan data cenderung faktual
 4. **Siapa yang menyatakan?** Pernyataan pejabat bisa berisi campuran fakta dan opini
 
-## Mengapa Penting di POLITRACK?
+## Mengapa Penting di WakilKita?
 
 Platform ini memisahkan klaim faktual (yang dapat diverifikasi) dari penilaian subjektif. Setiap klaim dilengkapi status verifikasi dan sumber.
     `,
     category: "Hoax & Disinformasi",
-    author: "Tim POLITRACK",
+    author: "Tim WakilKita",
     publishedAt: "2026-08-01",
     readTime: 4,
     tags: ["fakta", "opini", "literasi-media", "berita"],
@@ -203,7 +203,7 @@ Pemilu di Indonesia menganut asas **LUBER JURDIL**:
 - Menyampaikan aspirasi
     `,
     category: "Hak & Kewajiban",
-    author: "Tim POLITRACK",
+    author: "Tim WakilKita",
     publishedAt: "2026-08-05",
     readTime: 4,
     tags: ["hak-pilih", "pemilu", "partisipasi", "demokrasi"],
@@ -237,7 +237,7 @@ Anggaran Pendapatan dan Belanja Daerah (APBD) adalah rencana keuangan tahunan pe
 4. Laporkan jika ada kejanggalan
     `,
     category: "Kebijakan Publik",
-    author: "Tim POLITRACK",
+    author: "Tim WakilKita",
     publishedAt: "2026-08-08",
     readTime: 6,
     tags: ["APBD", "anggaran", "transparansi", "kebijakan-publik"],

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Asisten Politrack",
+  title: "Asisten WakilKita",
   description: "Tanya soal pejabat, partai, dan pemilu — dijawab dari data internal dan Wikipedia.",
 };
 

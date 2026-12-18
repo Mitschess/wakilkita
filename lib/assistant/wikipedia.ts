@@ -1,13 +1,13 @@
 // ============================================================
 // Pengambilan ringkasan dari Wikipedia bahasa Indonesia (tanpa API key).
-// Dipakai asisten untuk melengkapi data internal POLITRACK.
+// Dipakai asisten untuk melengkapi data internal WakilKita.
 // ============================================================
 
 import { Source } from "@/lib/types";
 
 const API = "https://id.wikipedia.org/w/api.php";
 const REST = "https://id.wikipedia.org/api/rest_v1/page/summary/";
-const HEADERS = { "User-Agent": "POLITRACK/1.0 (platform literasi politik)" };
+const HEADERS = { "User-Agent": "WakilKita/1.0 (platform literasi politik)" };
 const TIMEOUT_MS = 4500;
 const ONE_DAY = 60 * 60 * 24;
 

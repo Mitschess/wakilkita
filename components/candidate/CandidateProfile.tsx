@@ -214,7 +214,7 @@ export function CandidateProfile({ candidate, partyHref }: { candidate: Candidat
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => toggleCandidate(candidate.id)}
+                  onClick={() => toggleCandidate(candidate.id, candidate)}
                   aria-pressed={selected}
                   className={selected ? buttonClass.accent : buttonClass.primary}
                 >
@@ -395,7 +395,7 @@ export function CandidateProfile({ candidate, partyHref }: { candidate: Candidat
                   <p className="text-[12px] text-ink-muted">Terakhir diperbarui</p>
                   <p className="mt-0.5 text-[14px] font-semibold text-ink">{candidate.updatedAt}</p>
                   <p className="mt-3 text-[12.5px] leading-relaxed text-ink-muted">
-                    Politrack tidak memberi rekomendasi pilihan. Periksa ulang setiap klaim lewat sumbernya.
+                    WakilKita tidak memberi rekomendasi pilihan. Periksa ulang setiap klaim lewat sumbernya.
                   </p>
                 </Card>
               </aside>

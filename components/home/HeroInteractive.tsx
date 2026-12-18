@@ -174,7 +174,7 @@ export function AssistantPreview({ demo }: { demo: AssistantDemo }) {
               <Sparkles className="h-4 w-4" />
             </span>
             <div>
-              <p className="text-[13px] font-semibold text-cream">Asisten Politrack</p>
+              <p className="text-[13px] font-semibold text-cream">Asisten WakilKita</p>
               <p className="text-[11px] text-brand-400">Data internal + Wikipedia</p>
             </div>
           </div>

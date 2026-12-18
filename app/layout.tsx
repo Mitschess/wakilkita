@@ -24,21 +24,21 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "POLITRACK — Platform Literasi & Agregasi Rekam Jejak Politik",
+  title: "WakilKita — Platform Literasi & Agregasi Rekam Jejak Politik",
   description:
     "Platform literasi politik digital yang mengagregasikan, memverifikasi, dan menyajikan rekam jejak kandidat, janji politik, serta informasi pemilu secara transparan dan netral.",
   keywords: [
     "literasi politik",
     "rekam jejak kandidat",
     "pemilu indonesia",
-    "politrack",
+    "wakilkita",
     "verifikasi fakta",
     "janji politik",
   ],
   icons: {
-    icon: "/logo.svg",
-    shortcut: "/logo.svg",
-    apple: "/logo.svg",
+    icon: "/logo-wakilkita.png",
+    shortcut: "/logo-wakilkita.png",
+    apple: "/logo-wakilkita.png",
   },
 };
 

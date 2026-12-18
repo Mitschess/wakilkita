@@ -13,10 +13,12 @@ import {
   Sparkles,
   Vote,
 } from "lucide-react";
-import { mockCandidates } from "@/lib/data/candidates";
-import { mockArticles } from "@/lib/data/articles";
-import { mockParties } from "@/lib/data/parties";
-import { strategicIssues } from "@/lib/data/issues";
+import {
+  fetchAllArticles,
+  fetchAllCandidatesSummary,
+  fetchAllIssues,
+  fetchAllParties,
+} from "@/lib/db/repository";
 import { getCandidateCountsByProvince } from "@/lib/map/province-stats";
 import type { Candidate, OfficeKind } from "@/lib/types";
 import { CandidateCard } from "@/components/candidate/CandidateCard";
@@ -48,7 +50,18 @@ function spread<T>(list: T[], n: number, offset = 0) {
   return Array.from({ length: n }, (_, i) => list[Math.floor(i * step + offset) % list.length]);
 }
 
-export default function Home() {
+export default async function Home() {
+  const [
+    { candidates: mockCandidates },
+    { articles: mockArticles },
+    { parties: mockParties },
+    { issues: strategicIssues },
+  ] = await Promise.all([
+    fetchAllCandidatesSummary(),
+    fetchAllArticles(),
+    fetchAllParties(),
+    fetchAllIssues(),
+  ]);
   const total = mockCandidates.length;
   const byKind = (kind: OfficeKind) => mockCandidates.filter((c) => c.currentOffice?.kind === kind);
   const counts = Object.fromEntries(OFFICES.map((o) => [o.kind, byKind(o.kind).length])) as Record<OfficeKind, number>;
@@ -204,12 +217,12 @@ export default function Home() {
             <div className="aurora opacity-60" aria-hidden />
             <div className="relative grid gap-12 lg:grid-cols-[1fr_0.95fr] lg:items-center">
               <div className="space-y-6">
-                <p className="eyebrow text-signal">Asisten Politrack</p>
+                <p className="eyebrow text-signal">Asisten WakilKita</p>
                 <h2 className="font-display text-[34px] font-medium leading-[1.04] tracking-tight sm:text-[48px]">
                   Tanya apa saja. Jawabannya <em className="text-gold-200">bersumber</em>.
                 </h2>
                 <p className="max-w-lg text-[15.5px] leading-relaxed text-brand-300">
-                  Asisten mencari di direktori Politrack lebih dulu, lalu melengkapinya dengan ringkasan Wikipedia.
+                  Asisten mencari di direktori WakilKita lebih dulu, lalu melengkapinya dengan ringkasan Wikipedia.
                   Tanpa API berbayar, tanpa arahan memilih — setiap jawaban menyertakan asal datanya.
                 </p>
                 <ul className="space-y-2.5 text-[14px] text-brand-200">

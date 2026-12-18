@@ -29,6 +29,7 @@ const columns = [
       { label: "Isu strategis", href: "/isu" },
       { label: "Panduan pemilu", href: "/pemilu-101" },
       { label: "Artikel & glosarium", href: "/literasi" },
+      { label: "Panel Admin", href: "/admin" },
     ],
   },
 ];
@@ -46,8 +47,10 @@ export const Footer: React.FC = () => {
         <div className="grid gap-12 lg:grid-cols-[1.2fr_2fr]">
           <div className="space-y-5">
             <Link href="/" className="inline-flex items-center gap-2.5">
-              <Image src="/logo.svg" alt="" width={28} height={28} className="h-8 w-auto" />
-              <span className="font-display text-2xl font-semibold tracking-tight text-cream">Politrack</span>
+              <span className="inline-flex items-center justify-center rounded-xl bg-cream/95 p-1.5 shadow-sm">
+                <Image src="/logo-wakilkita.png" alt="" width={28} height={28} className="h-7 w-auto" />
+              </span>
+              <span className="font-display text-2xl font-semibold tracking-tight text-cream">WakilKita</span>
             </Link>
             <p className="max-w-sm text-sm leading-relaxed text-brand-300">
               Platform literasi politik untuk menelusuri rekam jejak pejabat dan kandidat —
@@ -91,11 +94,11 @@ export const Footer: React.FC = () => {
           aria-hidden
           className="pointer-events-none mt-16 select-none font-display text-[22vw] font-semibold leading-[0.8] tracking-tighter text-white/[0.04] sm:text-[15vw] lg:text-[12rem]"
         >
-          Politrack
+          WakilKita
         </p>
 
         <div className="mt-6 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-brand-400 sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 Politrack · Mitschess · Literasi UNEJ</p>
+          <p>© 2026 WakilKita · Mitschess · Literasi UNEJ</p>
           <p>Tidak berafiliasi dengan partai atau kandidat mana pun.</p>
         </div>
       </div>

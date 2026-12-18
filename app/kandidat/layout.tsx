@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Direktori pejabat — Politrack",
+  title: "Direktori pejabat — WakilKita",
   description: "Cari 1.132 profil gubernur, bupati, wali kota, dan anggota DPR RI berdasarkan nama, partai, dan wilayah.",
 };
 

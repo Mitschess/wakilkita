@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Kuis isu — Politrack",
+  title: "Kuis isu — WakilKita",
   description: "Petakan kedekatan gagasanmu dengan paslon Pilpres 2024 lewat pertanyaan isu strategis.",
 };
 
