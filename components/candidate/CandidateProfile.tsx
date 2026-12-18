@@ -119,7 +119,7 @@ export function CandidateProfile({ candidate, partyHref }: { candidate: Candidat
           office.deputy && { label: deputyLabel, value: office.deputy },
           office.commission && { label: "Alat kelengkapan", value: office.commission },
           office.votes && { label: "Suara Pemilu 2024", value: office.votes.toLocaleString("id-ID") },
-          office.replacing && {
+          office.replacing?.length && {
             label: "Pergantian antarwaktu",
             value: `Menggantikan ${office.replacing[office.replacing.length - 1]}`,
           },

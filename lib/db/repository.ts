@@ -141,7 +141,10 @@ function mapCurrentOffice(appt: AnyRow | undefined): CurrentOffice | undefined {
     deputy: details.deputy ? String(details.deputy) : undefined,
     commission: details.commission ? String(details.commission) : undefined,
     votes: typeof details.votes === "number" ? details.votes : undefined,
-    replacing: Array.isArray(details.replacing) ? (details.replacing as string[]) : undefined,
+    replacing:
+      Array.isArray(details.replacing) && details.replacing.length > 0
+        ? (details.replacing as string[])
+        : undefined,
   };
 }
 
