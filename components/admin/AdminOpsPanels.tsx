@@ -48,7 +48,7 @@ export interface AdminStatsData {
 export function OverviewPanel({
   onJumpTab,
 }: {
-  onJumpTab: (tab: "persons" | "parties" | "records" | "issues" | "sources" | "users" | "audit") => void;
+  onJumpTab: (tab: "persons" | "parties" | "records" | "issues" | "sources" | "users" | "audit" | "reviews" | "pipeline" | "elections" | "candidacies" | "positions" | "stances") => void;
 }) {
   const [stats, setStats] = useState<AdminStatsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -68,7 +68,10 @@ export function OverviewPanel({
   }, []);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   if (loading) {
@@ -239,7 +242,10 @@ export function NewsSourcesPanel({ onNotify }: { onNotify: (msg: string) => void
   }, [onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   const openNew = () => {
@@ -617,7 +623,10 @@ export function UsersPanel({
   }, [isAdmin, onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   if (!isAdmin) {
@@ -766,7 +775,10 @@ export function AuditLogPanel() {
   }, [page, tableFilter]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   return (

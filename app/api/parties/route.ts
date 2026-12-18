@@ -1,9 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mockParties } from "@/lib/data/parties";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
+  mockDisabledResponse,
   ok,
   optionalNumber,
   optionalString,
@@ -13,6 +15,7 @@ import {
   parseSort,
   requireString,
   slugifyText,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -28,6 +31,7 @@ export async function GET(req: Request) {
   const parliamentOnly = searchParams.get("parliament") === "true";
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const ql = q.toLowerCase();
     const filtered = mockParties.filter((p) => {
       if (parliamentOnly && p.dprSeats2024 <= 0) return false;
@@ -60,7 +64,8 @@ export async function GET(req: Request) {
       .range(from, to);
 
     if (parliamentOnly) query = query.gt("dpr_seats_2024", 0);
-    if (q) query = query.or(`name.ilike.%${q}%,short_name.ilike.%${q}%,chairman.ilike.%${q}%`);
+    const orExpr = buildIlikeOr(["name", "short_name", "chairman"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -70,7 +75,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

@@ -9,8 +9,10 @@ import {
   optionalString,
   optionalStringArray,
   parseJsonBody,
+  parsePagination,
   requireString,
   slugifyText,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -19,6 +21,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
+    const { page, limit, from, to } = parsePagination(searchParams, 50, 100);
     const type = searchParams.get("type");
     const category = searchParams.get("category");
     const q = (searchParams.get("q") ?? "").trim().toLowerCase();
@@ -28,19 +31,37 @@ export async function GET(req: Request) {
       type === "articles" ? Promise.resolve(null) : fetchAllGlossary(),
     ]);
 
-    const articles = (articlesRes?.articles ?? []).filter((a) => {
+    const filteredArticles = (articlesRes?.articles ?? []).filter((a) => {
       if (category && a.category.toLowerCase() !== category.toLowerCase()) return false;
       if (q && !a.title.toLowerCase().includes(q) && !a.excerpt.toLowerCase().includes(q)) return false;
       return true;
     });
 
-    const glossary = (glossaryRes?.glossary ?? []).filter((g) => {
+    const filteredGlossary = (glossaryRes?.glossary ?? []).filter((g) => {
       if (q && !g.term.toLowerCase().includes(q) && !g.definition.toLowerCase().includes(q)) return false;
       return true;
     });
 
-    const source = articlesRes?.source ?? glossaryRes?.source ?? "static";
-    return ok({ articles, glossary }, { source });
+    const articles = filteredArticles.slice(from, to + 1);
+    const glossary = filteredGlossary.slice(from, to + 1);
+    const total =
+      type === "glossary"
+        ? filteredGlossary.length
+        : type === "articles"
+          ? filteredArticles.length
+          : filteredArticles.length + filteredGlossary.length;
+
+    const source = articlesRes?.source ?? glossaryRes?.source ?? "supabase";
+    return ok(
+      { articles, glossary },
+      {
+        page,
+        limit,
+        total,
+        totalPages: totalPagesFor(total, limit),
+        source,
+      },
+    );
   } catch (e) {
     return fail(500, "INTERNAL_ERROR", e instanceof Error ? e.message : "Gagal memuat konten literasi.");
   }

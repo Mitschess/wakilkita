@@ -1,27 +1,38 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { OFFICE_KIND_LABELS } from "@/lib/data/officials";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalString,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
+  parseSort,
   requireString,
   slugifyText,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
 export const dynamic = "force-dynamic";
 
+const ALLOWED_SORTS = ["name", "position_level", "created_at"] as const;
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const { page, limit, from, to } = parsePagination(searchParams, 50, 100);
+  const { field, ascending } = parseSort(searchParams, ALLOWED_SORTS, "name", true);
   const q = (searchParams.get("q") ?? "").trim();
+  const level = searchParams.get("position_level");
+  const isElected = parseBooleanParam(searchParams, "is_elected");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const items = Object.entries(OFFICE_KIND_LABELS)
       .map(([slug, name]) => ({ id: slug, slug, name, is_elected: true }))
       .filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
@@ -29,7 +40,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total: items.length,
-      totalPages: 1,
+      totalPages: totalPagesFor(items.length, limit),
       source: "static",
     });
   }
@@ -39,10 +50,13 @@ export async function GET(req: Request) {
     let query = supabase
       .from("positions")
       .select("*", { count: "exact" })
-      .order("name", { ascending: true })
+      .order(field, { ascending })
       .range(from, to);
 
-    if (q) query = query.ilike("name", `%${q}%`);
+    if (level) query = query.eq("position_level", level);
+    if (isElected !== undefined) query = query.eq("is_elected", isElected);
+    const orExpr = buildIlikeOr(["name", "slug", "position_level"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -52,7 +66,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

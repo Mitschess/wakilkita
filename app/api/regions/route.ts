@@ -1,16 +1,19 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mockCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalString,
   parseJsonBody,
   parsePagination,
   parseSort,
   requireString,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -28,6 +31,7 @@ export async function GET(req: Request) {
   const parentId = searchParams.get("parent_id");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const provinces = Array.from(new Set(mockCandidates.map((c) => c.constituency.province)))
       .sort((a, b) => a.localeCompare(b, "id"))
       .filter((p) => !q || p.toLowerCase().includes(q.toLowerCase()))
@@ -37,9 +41,13 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "static",
     });
+  }
+
+  if (parentId && !isUuid(parentId)) {
+    return fail(400, "VALIDATION_ERROR", "Parameter 'parent_id' harus berupa UUID valid.");
   }
 
   try {
@@ -51,8 +59,9 @@ export async function GET(req: Request) {
       .range(from, to);
 
     if (regionType) query = query.eq("region_type", regionType);
-    if (parentId && isUuid(parentId)) query = query.eq("parent_id", parentId);
-    if (q) query = query.ilike("name", `%${q}%`);
+    if (parentId) query = query.eq("parent_id", parentId);
+    const orExpr = buildIlikeOr(["name", "official_code"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -62,7 +71,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

@@ -1,16 +1,23 @@
 // ============================================================
-// WakilKita — Asisten informasi politik tanpa LLM berbayar.
-// Menjawab dari data internal (kandidat, pejabat, partai, isu, literasi)
-// lalu melengkapi dengan ringkasan Wikipedia yang diambil secara langsung.
+// WakilKita — Asisten informasi politik berbasis Supabase + Wikipedia.
+// Menjawab dari data internal di Supabase (kandidat, pejabat, partai, isu, literasi)
+// lalu melengkapinya dengan ringkasan Wikipedia yang diambil secara langsung.
 // ============================================================
 
-import { Candidate, PromiseStatus, Source } from "@/lib/types";
-import { mockCandidates } from "@/lib/data/candidates";
-import { mockParties, Party } from "@/lib/data/parties";
-import { strategicIssues, pemilu101Steps } from "@/lib/data/issues";
-import { mockArticles, mockGlossary } from "@/lib/data/articles";
-import { matchVerifiedSources, mergeSources } from "@/lib/data/verified-sources";
-import { OFFICE_KIND_LABELS } from "@/lib/data/officials";
+import {
+  fetchActiveNewsSources,
+  fetchAllArticles,
+  fetchAllCandidatesSummary,
+  fetchAllGlossary,
+  fetchAllIssues,
+  fetchAllParties,
+  fetchCandidateBySlug,
+  fetchElectionGuides,
+} from "@/lib/db/repository";
+import type { StrategicIssue } from "@/lib/data/issues";
+import type { Party } from "@/lib/data/parties";
+import type { GuideItem } from "@/lib/quiz";
+import type { Candidate, GlossaryTerm, LiteracyArticle, OfficeKind, PromiseStatus, Source } from "@/lib/types";
 import {
   WikiSummary,
   wikiSearch,
@@ -41,7 +48,12 @@ export interface HistoryItem {
   content: string;
 }
 
-// ---------------------------------------------------------------- text utils
+const OFFICE_KIND_LABELS: Record<OfficeKind, string> = {
+  gubernur: "Gubernur",
+  bupati: "Bupati",
+  wali_kota: "Wali Kota",
+  anggota_dpr: "Anggota DPR RI",
+};
 
 const normalize = (text: string) =>
   ` ${text
@@ -77,8 +89,6 @@ const PROMISE_LABEL: Record<PromiseStatus, string> = {
   not_realized: "tidak terealisasi",
   unverifiable: "belum dapat diverifikasi",
 };
-
-// ---------------------------------------------------------------- provinces
 
 const PROVINCE_ALIASES: [string, string][] = [
   ["aceh", "Aceh"],
@@ -124,7 +134,6 @@ const PROVINCE_ALIASES: [string, string][] = [
   ["papua", "Papua"],
 ];
 
-// Alias terpanjang dicek lebih dulu ("papua barat daya" sebelum "papua")
 const SORTED_PROVINCE_ALIASES = [...PROVINCE_ALIASES].sort((a, b) => b[0].length - a[0].length);
 
 function detectProvince(q: string): { province: string; alias: string } | null {
@@ -133,13 +142,6 @@ function detectProvince(q: string): { province: string; alias: string } | null {
   }
   return null;
 }
-
-// ---------------------------------------------------------------- indexes
-
-const officials = mockCandidates.filter((c) => c.currentOffice);
-
-const placeName = (c: Candidate) =>
-  normalize(c.currentOffice!.region.replace(/^(Kabupaten|Kota|Dapil) /, "")).trim();
 
 const NAME_STOPWORDS = new Set(
   "muhammad mohammad mohamad moh muh ahmad achmad abdul haji drs dr ir prof andi teuku tengku cut gusti ngurah made nyoman ketut wayan putu kadek komang siti sri nur bin binti dan the".split(
@@ -153,23 +155,167 @@ const nameTokens = (name: string) =>
     .split(" ")
     .filter((t) => t.length >= 3 && !NAME_STOPWORDS.has(t));
 
-const tokenFrequency = new Map<string, number>();
-for (const c of mockCandidates) {
-  for (const t of new Set(nameTokens(c.name))) {
-    tokenFrequency.set(t, (tokenFrequency.get(t) ?? 0) + 1);
+const placeName = (c: Candidate) =>
+  normalize(c.currentOffice!.region.replace(/^(Kabupaten|Kota|Dapil) /, "")).trim();
+
+function mergeSources(primary: Source[], fallback: Source[], limit = 5): Source[] {
+  const seen = new Set<string>();
+  const merged: Source[] = [];
+  for (const s of [...primary, ...fallback]) {
+    const key = s.url || s.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(s);
+    if (merged.length >= limit) break;
   }
+  return merged;
 }
 
-// Kata yang juga nama wilayah tidak dipakai untuk mencocokkan nama orang
-const REGION_WORDS = new Set(
-  [...PROVINCE_ALIASES.map(([a]) => a), ...officials.map(placeName)]
-    .flatMap((p) => p.split(" "))
-    .filter(Boolean),
-);
+interface KnowledgeDoc {
+  kind: "issue" | "article" | "glossary" | "guide";
+  title: string;
+  body: string;
+  href: string;
+  sources: Source[];
+  extra?: string[];
+}
 
-function matchPeople(q: string): Candidate[] {
+interface AssistantIndex {
+  loadedAt: number;
+  candidates: Candidate[];
+  officials: Candidate[];
+  parties: Party[];
+  partyAliases: [string, string][];
+  newsSources: Source[];
+  knowledge: KnowledgeDoc[];
+  tokenFrequency: Map<string, number>;
+  regionWords: Set<string>;
+}
+
+const INDEX_TTL_MS = 60_000;
+let cachedIndex: AssistantIndex | null = null;
+
+function buildIndex(input: {
+  candidates: Candidate[];
+  parties: Party[];
+  issues: StrategicIssue[];
+  articles: LiteracyArticle[];
+  glossary: GlossaryTerm[];
+  steps: GuideItem[];
+  newsSources: Source[];
+}): AssistantIndex {
+  const officials = input.candidates.filter((c) => c.currentOffice);
+  const tokenFrequency = new Map<string, number>();
+  for (const c of input.candidates) {
+    for (const t of new Set(nameTokens(c.name))) {
+      tokenFrequency.set(t, (tokenFrequency.get(t) ?? 0) + 1);
+    }
+  }
+  const regionWords = new Set(
+    [...PROVINCE_ALIASES.map(([a]) => a), ...officials.map(placeName)]
+      .flatMap((p) => p.split(" "))
+      .filter(Boolean),
+  );
+
+  const partyAliases: [string, string][] = input.parties.flatMap((p) => [
+    [normalize(p.shortName).trim(), p.id],
+    [normalize(p.name).trim(), p.id],
+  ]);
+
+  const knowledge: KnowledgeDoc[] = [
+    ...input.issues.map((i) => ({
+      kind: "issue" as const,
+      title: i.title,
+      body: `${i.summary}. ${i.description} ${i.context}`,
+      href: `/isu#${i.slug}`,
+      sources: i.sources,
+      extra: [
+        ...i.subIssues.map((s) => `${s.title}: ${s.description}`),
+        ...(i.relatedLaw ? [`Regulasi terkait: ${i.relatedLaw}`] : []),
+      ],
+    })),
+    ...input.glossary.map((g) => ({
+      kind: "glossary" as const,
+      title: g.term,
+      body: g.definition,
+      href: "/literasi#glosarium",
+      sources: [],
+      extra: g.relatedTerms?.length ? [`Istilah terkait: ${g.relatedTerms.join(", ")}`] : [],
+    })),
+    ...input.articles.map((a) => ({
+      kind: "article" as const,
+      title: a.title,
+      body: `${a.excerpt} ${a.tags.join(" ")}`,
+      href: `/literasi/${a.slug}`,
+      sources: [],
+    })),
+    ...input.steps.map((s) => ({
+      kind: "guide" as const,
+      title: s.title,
+      body: s.description,
+      href: "/pemilu-101",
+      sources: [],
+      extra: s.tips,
+    })),
+  ];
+
+  return {
+    loadedAt: Date.now(),
+    candidates: input.candidates,
+    officials,
+    parties: input.parties,
+    partyAliases,
+    newsSources: input.newsSources,
+    knowledge,
+    tokenFrequency,
+    regionWords,
+  };
+}
+
+async function getAssistantIndex(): Promise<AssistantIndex> {
+  if (cachedIndex && Date.now() - cachedIndex.loadedAt < INDEX_TTL_MS) {
+    return cachedIndex;
+  }
+
+  const [candRes, partyRes, issueRes, articleRes, glossaryRes, guideRes, newsSources] =
+    await Promise.all([
+      fetchAllCandidatesSummary(),
+      fetchAllParties(false),
+      fetchAllIssues(),
+      fetchAllArticles(),
+      fetchAllGlossary(),
+      fetchElectionGuides().catch(() => ({ steps: [] as GuideItem[], antiHoaxTips: [], source: "supabase" as const })),
+      fetchActiveNewsSources().catch(() => []),
+    ]);
+
+  cachedIndex = buildIndex({
+    candidates: candRes.candidates,
+    parties: partyRes.parties,
+    issues: issueRes.issues,
+    articles: articleRes.articles,
+    glossary: glossaryRes.glossary,
+    steps: guideRes.steps,
+    newsSources,
+  });
+  return cachedIndex;
+}
+
+function matchVerifiedNewsSources(idx: AssistantIndex, query: string, limit = 2): Source[] {
+  const words = keywords(normalize(query));
+  if (idx.newsSources.length === 0) return [];
+  const scored = idx.newsSources
+    .map((s) => {
+      const hay = `${s.name} ${s.publisher ?? ""} ${s.reliabilityNote ?? ""}`.toLowerCase();
+      const score = words.reduce((acc, w) => (hay.includes(w) ? acc + 1 : acc), 0);
+      return { s, score };
+    })
+    .sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((x) => x.s);
+}
+
+function matchPeople(idx: AssistantIndex, q: string): Candidate[] {
   const scored: { c: Candidate; score: number }[] = [];
-  for (const c of mockCandidates) {
+  for (const c of idx.candidates) {
     const full = normalize(c.name).trim();
     if (full.length >= 6 && hasPhrase(q, full)) {
       scored.push({ c, score: 100 });
@@ -178,7 +324,7 @@ function matchPeople(q: string): Candidate[] {
     const tokens = nameTokens(c.name).filter((t) => hasPhrase(q, t));
     if (tokens.length === 0) continue;
     const distinctive = tokens.filter(
-      (t) => !REGION_WORDS.has(t) && (tokenFrequency.get(t) ?? 0) <= 2 && t.length >= 4,
+      (t) => !idx.regionWords.has(t) && (idx.tokenFrequency.get(t) ?? 0) <= 2 && t.length >= 4,
     );
     const isProfiled = c.profileDepth !== "directory";
     if (tokens.length >= 2 || (distinctive.length === 1 && (isProfiled || distinctive[0].length >= 6))) {
@@ -191,72 +337,18 @@ function matchPeople(q: string): Candidate[] {
   return scored.filter((s) => s.score >= best - 5).slice(0, 4).map((s) => s.c);
 }
 
-const PARTY_ALIASES: [string, string][] = mockParties.flatMap((p) => [
-  [normalize(p.shortName).trim(), p.id],
-  [normalize(p.name).trim(), p.id],
-]);
-PARTY_ALIASES.push(["pdi perjuangan", "p-001"], ["partai golkar", "p-002"], ["nasdem", "p-005"]);
-
-function matchParties(q: string): Party[] {
+function matchParties(idx: AssistantIndex, q: string): Party[] {
   const ids = new Set<string>();
-  for (const [alias, id] of PARTY_ALIASES) {
+  for (const [alias, id] of idx.partyAliases) {
     if (alias && hasPhrase(q, alias)) ids.add(id);
   }
-  return mockParties.filter((p) => ids.has(p.id));
+  return idx.parties.filter((p) => ids.has(p.id));
 }
 
-// ---------------------------------------------------------------- knowledge base
-
-interface KnowledgeDoc {
-  kind: "issue" | "article" | "glossary" | "guide";
-  title: string;
-  body: string;
-  href: string;
-  sources: Source[];
-  extra?: string[];
-}
-
-const knowledge: KnowledgeDoc[] = [
-  ...strategicIssues.map((i) => ({
-    kind: "issue" as const,
-    title: i.title,
-    body: `${i.summary}. ${i.description} ${i.context}`,
-    href: `/isu#${i.slug}`,
-    sources: i.sources,
-    extra: [
-      ...i.subIssues.map((s) => `${s.title}: ${s.description}`),
-      ...(i.relatedLaw ? [`Regulasi terkait: ${i.relatedLaw}`] : []),
-    ],
-  })),
-  ...mockGlossary.map((g) => ({
-    kind: "glossary" as const,
-    title: g.term,
-    body: g.definition,
-    href: "/literasi#glosarium",
-    sources: [],
-    extra: g.relatedTerms?.length ? [`Istilah terkait: ${g.relatedTerms.join(", ")}`] : [],
-  })),
-  ...mockArticles.map((a) => ({
-    kind: "article" as const,
-    title: a.title,
-    body: `${a.excerpt} ${a.tags.join(" ")}`,
-    href: `/literasi/${a.slug}`,
-    sources: [],
-  })),
-  ...pemilu101Steps.map((s) => ({
-    kind: "guide" as const,
-    title: s.title,
-    body: s.description,
-    href: "/pemilu-101",
-    sources: [],
-    extra: s.tips,
-  })),
-];
-
-function searchKnowledge(q: string): { doc: KnowledgeDoc; score: number }[] {
+function searchKnowledge(idx: AssistantIndex, q: string): { doc: KnowledgeDoc; score: number }[] {
   const words = keywords(q);
   if (words.length === 0) return [];
-  return knowledge
+  return idx.knowledge
     .map((doc) => {
       const title = normalize(doc.title);
       const body = normalize(doc.body);
@@ -273,8 +365,6 @@ function searchKnowledge(q: string): { doc: KnowledgeDoc; score: number }[] {
     .slice(0, 3);
 }
 
-// ---------------------------------------------------------------- builders
-
 const candidateCard = (c: Candidate): AssistantCard => ({
   kind: "candidate",
   title: c.name,
@@ -288,7 +378,7 @@ const partyCard = (p: Party): AssistantCard => ({
   title: p.name,
   subtitle: `${p.dprSeats2024} kursi DPR 2024–2029`,
   href: `/partai/${p.slug}`,
-  imageUrl: p.logoUrl,
+  imageUrl: p.logoUrl || undefined,
 });
 
 function candidateSources(c: Candidate): Source[] {
@@ -301,7 +391,7 @@ function candidateSources(c: Candidate): Source[] {
 }
 
 function bioWikiTitle(c: Candidate): string | null {
-  const bio = c.claims.flatMap((cl) => cl.sources).find((s) => s.id.endsWith("-bio"));
+  const bio = c.claims.flatMap((cl) => cl.sources).find((s) => s.url.includes("wikipedia.org"));
   if (bio) return wikiTitleFromUrl(bio.url);
   return null;
 }
@@ -399,8 +489,6 @@ function officeListAnswer(title: string, people: Candidate[], href: string): Ass
   };
 }
 
-// ---------------------------------------------------------------- intents
-
 const RECOMMENDATION = [
   "terbaik", "harus saya pilih", "sebaiknya saya pilih", "rekomendasi", "rekomendasikan",
   "siapa yang bagus", "lebih bagus", "lebih baik mana", "pilih siapa", "layak dipilih",
@@ -435,7 +523,7 @@ function smalltalk(q: string): AssistantReply | null {
   if (who.some((w) => trimmed.includes(w))) {
     return {
       content:
-        "Saya asisten informasi WakilKita. Saya menjawab dari basis data internal — 1.100+ profil gubernur, bupati, wali kota, anggota DPR RI, dan kandidat, plus data partai, isu strategis, dan glosarium pemilu — lalu melengkapinya dengan ringkasan Wikipedia yang diambil langsung.\n\nSaya tidak memakai model AI berbayar dan tidak memberi rekomendasi pilihan politik.",
+        "Saya asisten informasi WakilKita. Saya menjawab dari basis data Supabase internal — 1.100+ profil gubernur, bupati, wali kota, anggota DPR RI, dan kandidat, plus data partai, isu strategis, dan glosarium pemilu — lalu melengkapinya dengan ringkasan Wikipedia yang diambil langsung.\n\nSaya tidak memakai model AI berbayar dan tidak memberi rekomendasi pilihan politik.",
       sources: [],
       cards: [],
       suggestions: STARTER_SUGGESTIONS,
@@ -464,22 +552,20 @@ export const STARTER_SUGGESTIONS = [
   "Apa itu ambang batas parlemen?",
 ];
 
-function officeLookup(q: string): AssistantReply | null {
+function officeLookup(idx: AssistantIndex, q: string): AssistantReply | null {
   const prov = detectProvince(q);
   const asksGovernor = hasAny(q, ["gubernur"]);
   const asksRegent = hasAny(q, ["bupati", "kabupaten"]);
   const asksMayor = hasAny(q, ["wali kota", "walkot"]);
   const asksDpr = hasAny(q, ["dpr", "dpr ri", "anggota dewan", "legislator", "dapil", "wakil rakyat"]);
 
-  // Kabupaten/kota disebut namanya (mis. "bupati bangkalan", "wali kota surabaya")
-  const regional = officials.filter((c) => c.currentOffice!.kind === "bupati" || c.currentOffice!.kind === "wali_kota");
+  const regional = idx.officials.filter((c) => c.currentOffice!.kind === "bupati" || c.currentOffice!.kind === "wali_kota");
   const placeHits = regional
     .filter((c) => hasPhrase(q, placeName(c)))
     .sort((a, b) => placeName(b).length - placeName(a).length);
   if (placeHits.length && !asksDpr && !asksGovernor) {
     const longest = placeName(placeHits[0]).length;
     const sameName = placeHits.filter((c) => placeName(c).length === longest);
-    // "Kota Bekasi" vs "Kabupaten Bekasi": pilih sesuai kata yang dipakai penanya
     const wanted = asksRegent ? "bupati" : asksMayor || hasPhrase(q, "kota") ? "wali_kota" : null;
     const narrowed = wanted ? sameName.filter((c) => c.currentOffice!.kind === wanted) : [];
     const hits = narrowed.length ? narrowed : sameName;
@@ -501,7 +587,7 @@ function officeLookup(q: string): AssistantReply | null {
       const n = /^\d+$/.test(numberMatch[1]) ? ROMAN[Number(numberMatch[1])] : numberMatch[1];
       if (n) dapil = `${prov.province} ${n.toUpperCase()}`;
     }
-    const members = officials.filter(
+    const members = idx.officials.filter(
       (c) =>
         c.currentOffice!.kind === "anggota_dpr" &&
         c.currentOffice!.province === prov.province &&
@@ -516,7 +602,7 @@ function officeLookup(q: string): AssistantReply | null {
   }
 
   if (asksGovernor || (!asksRegent && !asksMayor && hasAny(q, ["pemimpin", "kepala daerah", "pemerintah"]))) {
-    const gov = officials.find((c) => c.currentOffice!.kind === "gubernur" && c.currentOffice!.province === prov.province);
+    const gov = idx.officials.find((c) => c.currentOffice!.kind === "gubernur" && c.currentOffice!.province === prov.province);
     if (!gov) return null;
     return {
       content: profileAnswer(gov, "general"),
@@ -529,7 +615,7 @@ function officeLookup(q: string): AssistantReply | null {
 
   if (asksRegent || asksMayor) {
     const kinds = asksRegent && asksMayor ? ["bupati", "wali_kota"] : asksRegent ? ["bupati"] : ["wali_kota"];
-    const heads = officials.filter((c) => kinds.includes(c.currentOffice!.kind) && c.currentOffice!.province === prov.province);
+    const heads = idx.officials.filter((c) => kinds.includes(c.currentOffice!.kind) && c.currentOffice!.province === prov.province);
     if (heads.length === 0) return null;
     const label = kinds.length === 2 ? "Bupati dan wali kota" : kinds[0] === "bupati" ? "Bupati" : "Wali kota";
     const kindParam = kinds.length === 2 ? "" : `&jabatan=${kinds[0]}`;
@@ -547,8 +633,6 @@ async function enrichWithWikipedia(title: string | null): Promise<WikiSummary | 
   return wikiSummary(title);
 }
 
-// ---------------------------------------------------------------- main
-
 export async function answer(message: string, history: HistoryItem[] = []): Promise<AssistantReply> {
   const q = normalize(message);
 
@@ -557,22 +641,26 @@ export async function answer(message: string, history: HistoryItem[] = []): Prom
   const chat = smalltalk(q);
   if (chat) return chat;
 
-  const office = officeLookup(q);
+  const idx = await getAssistantIndex();
+
+  const office = officeLookup(idx, q);
   if (office) return office;
 
   const topic = detectTopic(q);
-  let people = matchPeople(q);
-  const parties = hasPhrase(q, "partai") || people.length === 0 ? matchParties(q) : [];
+  let people = matchPeople(idx, q);
+  const parties = hasPhrase(q, "partai") || people.length === 0 ? matchParties(idx, q) : [];
 
-  // Pertanyaan lanjutan ("apa janjinya?") memakai tokoh dari pertanyaan sebelumnya
   if (people.length === 0 && parties.length === 0 && topic !== "general") {
     const lastUser = [...history].reverse().find((h) => h.role === "user");
-    if (lastUser) people = matchPeople(normalize(lastUser.content)).slice(0, 1);
+    if (lastUser) people = matchPeople(idx, normalize(lastUser.content)).slice(0, 1);
   }
 
   if (people.length > 0) {
     const main = people.filter((p) => p.profileDepth !== "directory");
-    const focus = (main.length ? main : people).slice(0, 2);
+    const focusSummary = (main.length ? main : people).slice(0, 2);
+    const focus = await Promise.all(
+      focusSummary.map(async (c) => (await fetchCandidateBySlug(c.slug)) ?? c),
+    );
     const sections = focus.map((c) => profileAnswer(c, topic));
     const sources = focus.flatMap(candidateSources);
 
@@ -586,14 +674,14 @@ export async function answer(message: string, history: HistoryItem[] = []): Prom
       }
     }
 
-    const others = people.filter((p) => !focus.includes(p));
+    const others = people.filter((p) => !focusSummary.includes(p));
     if (others.length) sections.push(`Nama lain yang mirip: ${others.map((o) => o.name).join(", ")}.`);
 
     const first = focus[0];
     return {
       content: sections.join("\n\n"),
-      sources: mergeSources(sources, matchVerifiedSources(message, 1), 5),
-      cards: people.map(candidateCard),
+      sources: mergeSources(sources, matchVerifiedNewsSources(idx, message, 1), 5),
+      cards: focus.map(candidateCard),
       suggestions:
         first.profileDepth === "directory"
           ? [`Siapa anggota DPR dari ${first.currentOffice?.province ?? first.constituency.province}?`]
@@ -613,7 +701,7 @@ export async function answer(message: string, history: HistoryItem[] = []): Prom
             ? [{ id: `party-${p.id}`, name: `Situs resmi ${p.shortName}`, url: p.website, sourceType: "other" as const, publisher: p.name, accessedAt: new Date().toISOString().slice(0, 10) }]
             : [],
         ),
-        matchVerifiedSources("partai pemilu kpu", 2),
+        matchVerifiedNewsSources(idx, "partai pemilu kpu", 2),
         4,
       ),
       cards: parties.map(partyCard),
@@ -622,14 +710,14 @@ export async function answer(message: string, history: HistoryItem[] = []): Prom
     };
   }
 
-  const docs = searchKnowledge(q);
+  const docs = searchKnowledge(idx, q);
   if (docs.length > 0) {
     const top = docs[0].doc;
     const lines = [`**${top.title}**`, top.body, ...(top.extra ?? []).slice(0, 5).map((e) => `- ${e}`)];
     const related = docs.slice(1).map((d) => d.doc);
     return {
       content: lines.join("\n"),
-      sources: mergeSources(top.sources, matchVerifiedSources(message, 2), 4),
+      sources: mergeSources(top.sources, matchVerifiedNewsSources(idx, message, 2), 4),
       cards: [top, ...related].map((d) => ({
         kind: d.kind === "issue" ? ("issue" as const) : ("article" as const),
         title: d.title,
@@ -649,7 +737,7 @@ export async function answer(message: string, history: HistoryItem[] = []): Prom
     if (summary) {
       return {
         content: `Data internal WakilKita belum memuat topik ini, jadi berikut ringkasan dari Wikipedia:\n\n**${summary.title}**${summary.description ? ` — ${summary.description}` : ""}\n${summary.extract}`,
-        sources: mergeSources([wikiSource(summary)], matchVerifiedSources(message, 2), 3),
+        sources: mergeSources([wikiSource(summary)], matchVerifiedNewsSources(idx, message, 2), 3),
         cards: titles.slice(1).map((t) => ({
           kind: "wiki" as const,
           title: t,

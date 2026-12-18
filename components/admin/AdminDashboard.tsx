@@ -7,6 +7,12 @@ import { createClient } from "@/lib/supabase/client";
 import { Card, Container, PageHeader, Tabs, buttonClass } from "@/components/ui/kit";
 import { AuditLogPanel, NewsSourcesPanel, OverviewPanel, UsersPanel } from "./AdminOpsPanels";
 import { IssuesLiteracyPanel, PartiesPanel, PersonsPanel, RecordsPanel } from "./AdminRecordsPanels";
+import {
+  CandidaciesPanel,
+  ElectionsPanel,
+  IssueStancesPanel,
+  PositionsAppointmentsPanel,
+} from "./AdminExtendedPanels";
 import { PipelinePanel, ProposalsReviewPanel } from "./AdminPipelinePanels";
 
 type AdminTab =
@@ -15,7 +21,11 @@ type AdminTab =
   | "pipeline"
   | "persons"
   | "parties"
+  | "elections"
+  | "candidacies"
+  | "positions"
   | "records"
+  | "stances"
   | "issues"
   | "sources"
   | "users"
@@ -58,7 +68,10 @@ export function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    loadAuth();
+    const t = setTimeout(() => {
+      void loadAuth();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadAuth]);
 
   const handleSignOut = async () => {
@@ -153,11 +166,19 @@ export function AdminDashboard() {
                 { id: "pipeline", label: "Pipeline Berita" },
                 { id: "persons", label: "Tokoh" },
                 { id: "parties", label: "Partai" },
+                { id: "elections", label: "Pemilu" },
+                { id: "candidacies", label: "Pencalonan" },
+                { id: "positions", label: "Jabatan" },
                 { id: "records", label: "Rekam Jejak & Janji" },
+                { id: "stances", label: "Posisi Isu" },
                 { id: "issues", label: "Isu & Literasi" },
-                { id: "sources", label: "Sumber Berita" },
-                { id: "users", label: "Pengguna" },
-                { id: "audit", label: "Audit Log" },
+                ...(me.isAdmin
+                  ? ([
+                      { id: "sources", label: "Sumber Berita" },
+                      { id: "users", label: "Pengguna" },
+                      { id: "audit", label: "Audit Log" },
+                    ] as const)
+                  : []),
               ]}
             />
 
@@ -166,17 +187,21 @@ export function AdminDashboard() {
             {tab === "pipeline" && <PipelinePanel onNotify={notify} />}
             {tab === "persons" && <PersonsPanel onNotify={notify} />}
             {tab === "parties" && <PartiesPanel onNotify={notify} />}
+            {tab === "elections" && <ElectionsPanel onNotify={notify} />}
+            {tab === "candidacies" && <CandidaciesPanel onNotify={notify} />}
+            {tab === "positions" && <PositionsAppointmentsPanel onNotify={notify} />}
             {tab === "records" && <RecordsPanel onNotify={notify} />}
+            {tab === "stances" && <IssueStancesPanel onNotify={notify} />}
             {tab === "issues" && <IssuesLiteracyPanel onNotify={notify} />}
-            {tab === "sources" && <NewsSourcesPanel onNotify={notify} />}
-            {tab === "users" && (
+            {me.isAdmin && tab === "sources" && <NewsSourcesPanel onNotify={notify} />}
+            {me.isAdmin && tab === "users" && (
               <UsersPanel
                 currentUserId={me.user?.id ?? ""}
                 isAdmin={me.isAdmin}
                 onNotify={notify}
               />
             )}
-            {tab === "audit" && <AuditLogPanel />}
+            {me.isAdmin && tab === "audit" && <AuditLogPanel />}
           </>
         )}
       </Container>

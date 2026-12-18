@@ -42,7 +42,9 @@ const SplitText: React.FC<SplitTextProps> = ({
   const ref = useRef<HTMLParagraphElement>(null);
   const animationCompletedRef = useRef(false);
   const onCompleteRef = useRef(onLetterAnimationComplete);
-  const [fontsLoaded, setFontsLoaded] = useState<boolean>(false);
+  const [fontsLoaded, setFontsLoaded] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.fonts?.status === 'loaded',
+  );
 
   // Keep callback ref updated
   useEffect(() => {
@@ -50,14 +52,15 @@ const SplitText: React.FC<SplitTextProps> = ({
   }, [onLetterAnimationComplete]);
 
   useEffect(() => {
-    if (document.fonts.status === 'loaded') {
-      setFontsLoaded(true);
-    } else {
-      document.fonts.ready.then(() => {
-        setFontsLoaded(true);
-      });
-    }
-  }, []);
+    if (fontsLoaded || typeof document === 'undefined') return;
+    let active = true;
+    document.fonts.ready.then(() => {
+      if (active) setFontsLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fontsLoaded]);
 
   useGSAP(
     () => {

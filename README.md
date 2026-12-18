@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# WakilKita
 
-## Getting Started
+Platform literasi politik digital untuk mengagregasikan, memverifikasi, dan menyajikan rekam jejak pejabat/kandidat, janji politik beserta bukti realisasinya, posisi isu strategis, profil partai, kuis literasi, serta asisten informasi netral.
 
-First, run the development server:
+## Fitur Utama
 
+- **Direktori Pejabat & Kandidat (`/kandidat`)**: Penelusuran profil pejabat publik & kandidat (Presiden/Wapres, DPR RI, Gubernur, Bupati/Wali Kota) lengkap dengan filter wilayah, jabatan, dan partai.
+- **Perbandingan Kandidat (`/bandingkan`)**: Bandingkan rekam jejak, janji politik, dan sikap isu antar kandidat secara berdampingan.
+- **Isu Strategis & Kuis (`/isu`, `/quiz`)**: Pemetaan posisi tokoh pada isu strategis publik serta kuis edukatif untuk mencocokkan preferensi isu.
+- **Partai Politik & Literasi (`/partai`, `/literasi`, `/pemilu-101`)**: Direktori partai politik, artikel literasi, glosarium istilah pemilu, dan panduan pemilu.
+- **Asisten WakilKita (`/asisten`)**: Asisten berbasis basis data internal WakilKita + ringkasan Wikipedia tanpa bias rekomendasi politik.
+- **Admin Dashboard & Verifikasi (`/admin`)**: Panel kurasi CRUD data, manajemen sumber berita, antrean verifikasi `proposed_updates` dengan diff sebelum/sesudah, dan audit log atomik.
+- **News Intelligence Pipeline (`/api/cron/news-sync`)**: Penarikan artikel otomatis dari sumber berita & portal resmi, deduplikasi, ekstraksi entitas/klaim AI, dan pembuatan usulan pembaruan terstruktur.
+
+## Menjalankan Secara Lokal
+
+### 1. Prasyarat
+- Node.js 20+ dan npm
+- Proyek Supabase aktif
+
+### 2. Instalasi Dependensi
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 3. Konfigurasi `.env.local`
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable-or-anon-key>
+SUPABASE_SECRET_KEY=<service-role-or-secret-key>
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+# Opsional: aktifkan fallback data mock eksplisit jika tidak memakai Supabase
+# WAKILKITA_ALLOW_MOCK_FALLBACK=true
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# Opsional: API key LLM untuk ekstraksi pipeline berita
+# OPENAI_API_KEY=...
+# ANTHROPIC_API_KEY=...
+# GEMINI_API_KEY=...
+# CRON_SECRET=...
+```
 
-## Learn More
+### 4. Migrasi & Seed Database
+Jalankan file migrasi SQL di folder `supabase/migrations/` secara berurutan pada Supabase SQL Editor, lalu jalankan seed:
+```bash
+npm run db:seed
+```
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### 5. Perintah Pengembangan & Pengujian
+```bash
+npm run dev     # Menjalankan server Next.js di http://localhost:3000
+npm run test    # Menjalankan unit/integration test
+npm run lint    # Memeriksa ESLint
+npm run build   # Build produksi Next.js
+```

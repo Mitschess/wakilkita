@@ -1,17 +1,21 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { strategicIssues } from "@/lib/data/issues";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalString,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
   parseSort,
   requireString,
   slugifyText,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -25,8 +29,10 @@ export async function GET(req: Request) {
   const { field, ascending } = parseSort(searchParams, ALLOWED_SORTS, "title", true);
   const q = (searchParams.get("q") ?? "").trim();
   const category = searchParams.get("category");
+  const isPublished = parseBooleanParam(searchParams, "is_published");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const ql = q.toLowerCase();
     const filtered = strategicIssues.filter((i) => {
       if (ql && !i.title.toLowerCase().includes(ql) && !i.summary.toLowerCase().includes(ql)) {
@@ -52,7 +58,9 @@ export async function GET(req: Request) {
       .range(from, to);
 
     if (category) query = query.eq("category", category);
-    if (q) query = query.or(`title.ilike.%${q}%,summary.ilike.%${q}%,description.ilike.%${q}%`);
+    if (isPublished !== undefined) query = query.eq("is_published", isPublished);
+    const orExpr = buildIlikeOr(["title", "summary", "description"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -62,7 +70,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

@@ -34,3 +34,11 @@ export function isSupabaseConfigured(): boolean {
       (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
   );
 }
+
+/**
+ * Fallback ke data statis (lib/data/*) tidak aktif otomatis.
+ * Hanya aktif jika WAKILKITA_ALLOW_MOCK_FALLBACK=true diset eksplisit.
+ */
+export function isMockFallbackAllowed(): boolean {
+  return process.env.WAKILKITA_ALLOW_MOCK_FALLBACK === "true";
+}

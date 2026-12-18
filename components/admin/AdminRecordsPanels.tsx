@@ -77,7 +77,10 @@ export function PersonsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
   }, [page, q, depth, onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   const openNew = () => {
@@ -415,7 +418,10 @@ export function PartiesPanel({ onNotify }: { onNotify: (msg: string) => void }) 
   }, [q, onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   const openNew = () => {
@@ -679,6 +685,16 @@ interface TrackRecordRow {
   persons?: { full_name: string } | null;
 }
 
+interface PromiseEvidenceRow {
+  id: string;
+  promise_id: string;
+  title: string;
+  description: string | null;
+  evidence_date: string | null;
+  verification_status: string;
+  promise_evidence_sources?: { id: string; source_url: string | null; source_title: string | null }[];
+}
+
 interface PromiseRow {
   id: string;
   person_id: string;
@@ -688,6 +704,7 @@ interface PromiseRow {
   status: string;
   is_published: boolean;
   persons?: { full_name: string } | null;
+  promise_evidences?: PromiseEvidenceRow[];
 }
 
 export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) {
@@ -697,6 +714,22 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
   const [deleteInfo, setDeleteInfo] = useState<{ kind: "track" | "promise"; id: string; title: string } | null>(null);
+  const [pendingPatch, setPendingPatch] = useState<{
+    kind: "track" | "promise";
+    id: string;
+    label: string;
+    patch: Record<string, unknown>;
+  } | null>(null);
+  const [evidencePromise, setEvidencePromise] = useState<PromiseRow | null>(null);
+  const [evidences, setEvidences] = useState<PromiseEvidenceRow[]>([]);
+  const [evForm, setEvForm] = useState({
+    title: "",
+    description: "",
+    evidence_date: "",
+    verification_status: "verified",
+    source_url: "",
+  });
+  const [deleteEvTarget, setDeleteEvTarget] = useState<PromiseEvidenceRow | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -719,32 +752,114 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
   }, [subTab, q, onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
-  const updateTrack = async (id: string, patch: Record<string, unknown>) => {
+  const confirmPendingPatch = async () => {
+    if (!pendingPatch) return;
+    setBusy(true);
     try {
-      await apiJson(`/api/track-records/${id}`, {
+      const url =
+        pendingPatch.kind === "track"
+          ? `/api/track-records/${pendingPatch.id}`
+          : `/api/promises/${pendingPatch.id}`;
+      await apiJson(url, {
         method: "PATCH",
-        body: JSON.stringify(patch),
+        body: JSON.stringify(pendingPatch.patch),
       });
-      onNotify("Status rekam jejak diperbarui.");
+      onNotify(
+        pendingPatch.kind === "track"
+          ? "Status rekam jejak diperbarui."
+          : "Status janji politik diperbarui.",
+      );
+      setPendingPatch(null);
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Gagal memperbarui rekam jejak.");
+      onNotify(err instanceof Error ? err.message : "Gagal memperbarui data.");
+    } finally {
+      setBusy(false);
     }
   };
 
-  const updatePromise = async (id: string, patch: Record<string, unknown>) => {
+  const openEvidenceModal = async (p: PromiseRow) => {
+    setEvidencePromise(p);
     try {
-      await apiJson(`/api/promises/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(patch),
+      const res = await apiJson<{ ok: true; data: PromiseEvidenceRow[] }>(
+        `/api/promises/${p.id}/evidences`,
+      );
+      setEvidences(res.data);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Gagal memuat bukti realisasi.");
+    }
+  };
+
+  const addEvidence = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!evidencePromise || !evForm.title.trim()) return;
+    setBusy(true);
+    try {
+      await apiJson(`/api/promises/${evidencePromise.id}/evidences`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: evForm.title.trim(),
+          description: evForm.description.trim() || null,
+          evidence_date: evForm.evidence_date || null,
+          verification_status: evForm.verification_status,
+          source_url: evForm.source_url.trim() || undefined,
+        }),
       });
-      onNotify("Status janji politik diperbarui.");
+      setEvForm({
+        title: "",
+        description: "",
+        evidence_date: "",
+        verification_status: "verified",
+        source_url: "",
+      });
+      onNotify("Bukti realisasi ditambahkan.");
+      await openEvidenceModal(evidencePromise);
       await load();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Gagal memperbarui janji politik.");
+      onNotify(err instanceof Error ? err.message : "Gagal menambah bukti.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateEvidenceStatus = async (evId: string, verification_status: string) => {
+    if (!evidencePromise) return;
+    setBusy(true);
+    try {
+      await apiJson(`/api/promises/${evidencePromise.id}/evidences/${evId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ verification_status }),
+      });
+      onNotify("Status verifikasi bukti diperbarui.");
+      await openEvidenceModal(evidencePromise);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Gagal memperbarui bukti.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDeleteEvidence = async () => {
+    if (!evidencePromise || !deleteEvTarget) return;
+    setBusy(true);
+    try {
+      await apiJson(`/api/promises/${evidencePromise.id}/evidences/${deleteEvTarget.id}`, {
+        method: "DELETE",
+      });
+      setDeleteEvTarget(null);
+      onNotify("Bukti realisasi dihapus.");
+      await openEvidenceModal(evidencePromise);
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Gagal menghapus bukti.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -814,7 +929,14 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
                   <td className="p-3.5">
                     <select
                       value={t.verification_status}
-                      onChange={(e) => updateTrack(t.id, { verification_status: e.target.value })}
+                      onChange={(e) =>
+                        setPendingPatch({
+                          kind: "track",
+                          id: t.id,
+                          label: `Ubah status verifikasi "${t.title}" menjadi ${e.target.value}?`,
+                          patch: { verification_status: e.target.value },
+                        })
+                      }
                       className="h-8 rounded-lg border border-line bg-cream px-2 text-xs text-ink"
                     >
                       <option value="verified">verified</option>
@@ -827,7 +949,14 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
                   <td className="p-3.5">
                     <button
                       type="button"
-                      onClick={() => updateTrack(t.id, { is_published: !t.is_published })}
+                      onClick={() =>
+                        setPendingPatch({
+                          kind: "track",
+                          id: t.id,
+                          label: `${t.is_published ? "Tarik ke Draft" : "Terbitkan"} rekam jejak "${t.title}"?`,
+                          patch: { is_published: !t.is_published },
+                        })
+                      }
                       className="text-left"
                     >
                       <StatusBadge tone={t.is_published ? "ok" : "warn"}>
@@ -873,7 +1002,14 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
                   <td className="p-3.5">
                     <select
                       value={p.status}
-                      onChange={(e) => updatePromise(p.id, { status: e.target.value })}
+                      onChange={(e) =>
+                        setPendingPatch({
+                          kind: "promise",
+                          id: p.id,
+                          label: `Ubah status realisasi "${p.title}" menjadi ${e.target.value}?`,
+                          patch: { status: e.target.value },
+                        })
+                      }
                       className="h-8 rounded-lg border border-line bg-cream px-2 text-xs text-ink"
                     >
                       <option value="not_started">not_started</option>
@@ -887,7 +1023,14 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
                   <td className="p-3.5">
                     <button
                       type="button"
-                      onClick={() => updatePromise(p.id, { is_published: !p.is_published })}
+                      onClick={() =>
+                        setPendingPatch({
+                          kind: "promise",
+                          id: p.id,
+                          label: `${p.is_published ? "Tarik ke Draft" : "Terbitkan"} janji "${p.title}"?`,
+                          patch: { is_published: !p.is_published },
+                        })
+                      }
                     >
                       <StatusBadge tone={p.is_published ? "ok" : "warn"}>
                         {p.is_published ? "Terbit" : "Draft"}
@@ -895,13 +1038,22 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
                     </button>
                   </td>
                   <td className="p-3.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => setDeleteInfo({ kind: "promise", id: p.id, title: p.title })}
-                      className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-rejected hover:bg-rejected/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEvidenceModal(p)}
+                        className={buttonClass.outline}
+                      >
+                        Bukti ({p.promise_evidences?.length ?? 0})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteInfo({ kind: "promise", id: p.id, title: p.title })}
+                        className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-rejected hover:bg-rejected/10"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -917,6 +1069,122 @@ export function RecordsPanel({ onNotify }: { onNotify: (msg: string) => void }) 
         busy={busy}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteInfo(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(pendingPatch)}
+        title="Konfirmasi Perubahan Status"
+        description={pendingPatch?.label ?? ""}
+        confirmLabel="Terapkan Perubahan"
+        busy={busy}
+        onConfirm={confirmPendingPatch}
+        onCancel={() => setPendingPatch(null)}
+      />
+
+      <AdminModal
+        open={Boolean(evidencePromise)}
+        title={`Bukti Realisasi — ${evidencePromise?.title ?? ""}`}
+        onClose={() => setEvidencePromise(null)}
+      >
+        <div className="space-y-5">
+          {evidences.length === 0 ? (
+            <p className="rounded-xl border border-line bg-cream/60 p-4 text-xs text-ink-muted">
+              Belum ada bukti realisasi tercatat untuk janji ini.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {evidences.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-cream/40 p-3.5 text-xs"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-semibold text-ink">{ev.title}</p>
+                    {ev.description && <p className="text-ink-soft">{ev.description}</p>}
+                    <p className="font-mono text-[11px] text-ink-muted">
+                      Tanggal: {ev.evidence_date || "-"}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={ev.verification_status}
+                      onChange={(e) => updateEvidenceStatus(ev.id, e.target.value)}
+                      className="h-8 rounded-lg border border-line bg-white px-2 text-xs text-ink"
+                    >
+                      <option value="verified">verified</option>
+                      <option value="partially_verified">partially_verified</option>
+                      <option value="needs_review">needs_review</option>
+                      <option value="unverified">unverified</option>
+                      <option value="rejected">rejected</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteEvTarget(ev)}
+                      className="rounded-full p-2 text-rejected hover:bg-rejected/10"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={addEvidence} className="space-y-3 border-t border-line pt-4">
+            <p className="text-xs font-semibold text-ink">Tambah Bukti Baru</p>
+            <Field label="Judul Bukti" required>
+              <input
+                required
+                value={evForm.title}
+                onChange={(e) => setEvForm({ ...evForm, title: e.target.value })}
+                className={inputClass}
+                placeholder="Mis. Perpres No. X Tahun 2025 disahkan"
+              />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Tanggal Bukti">
+                <input
+                  type="date"
+                  value={evForm.evidence_date}
+                  onChange={(e) => setEvForm({ ...evForm, evidence_date: e.target.value })}
+                  className={inputClass}
+                />
+              </Field>
+              <Field label="URL Sumber Pendukung">
+                <input
+                  type="url"
+                  value={evForm.source_url}
+                  onChange={(e) => setEvForm({ ...evForm, source_url: e.target.value })}
+                  className={inputClass}
+                  placeholder="https://..."
+                />
+              </Field>
+            </div>
+            <Field label="Keterangan">
+              <textarea
+                rows={2}
+                value={evForm.description}
+                onChange={(e) => setEvForm({ ...evForm, description: e.target.value })}
+                className={textareaClass}
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <button type="submit" disabled={busy} className={buttonClass.primary}>
+                <Plus className="h-3.5 w-3.5" />
+                {busy ? "Menyimpan..." : "Tambah Bukti"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </AdminModal>
+
+      <ConfirmModal
+        open={Boolean(deleteEvTarget)}
+        title="Hapus Bukti Realisasi?"
+        description={`Bukti "${deleteEvTarget?.title}" akan dihapus permanen.`}
+        busy={busy}
+        onConfirm={confirmDeleteEvidence}
+        onCancel={() => setDeleteEvTarget(null)}
       />
     </div>
   );
@@ -949,6 +1217,7 @@ export function IssuesLiteracyPanel({ onNotify }: { onNotify: (msg: string) => v
   const [articles, setArticles] = useState<ArticleRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [articleModal, setArticleModal] = useState(false);
+  const [toggleTarget, setToggleTarget] = useState<IssueRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     title: "",
@@ -976,19 +1245,27 @@ export function IssuesLiteracyPanel({ onNotify }: { onNotify: (msg: string) => v
   }, [onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
-  const toggleIssuePublish = async (row: IssueRow) => {
+  const confirmToggleIssue = async () => {
+    if (!toggleTarget) return;
+    setBusy(true);
     try {
-      await apiJson(`/api/issues/${row.id}`, {
+      await apiJson(`/api/issues/${toggleTarget.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ is_published: !row.is_published }),
+        body: JSON.stringify({ is_published: !toggleTarget.is_published }),
       });
+      setToggleTarget(null);
       onNotify("Status publikasi isu diperbarui.");
       await load();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Gagal memperbarui isu.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -1036,7 +1313,7 @@ export function IssuesLiteracyPanel({ onNotify }: { onNotify: (msg: string) => v
                 <p className="font-semibold text-ink">{i.title}</p>
                 <p className="mt-1 text-xs text-ink-muted line-clamp-2">{i.summary}</p>
               </div>
-              <button type="button" onClick={() => toggleIssuePublish(i)} className="shrink-0">
+              <button type="button" onClick={() => setToggleTarget(i)} className="shrink-0">
                 <StatusBadge tone={i.is_published ? "ok" : "warn"}>
                   {i.is_published ? "Terbit" : "Draft"}
                 </StatusBadge>
@@ -1120,7 +1397,7 @@ export function IssuesLiteracyPanel({ onNotify }: { onNotify: (msg: string) => v
               placeholder="## Pendahuluan&#10;Tuliskan isi artikel..."
             />
           </Field>
-          <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setArticleModal(false)} className={buttonClass.outline}>
               Batal
             </button>
@@ -1130,6 +1407,16 @@ export function IssuesLiteracyPanel({ onNotify }: { onNotify: (msg: string) => v
           </div>
         </form>
       </AdminModal>
+
+      <ConfirmModal
+        open={Boolean(toggleTarget)}
+        title="Konfirmasi Publikasi Isu"
+        description={`${toggleTarget?.is_published ? "Tarik ke Draft" : "Terbitkan ke publik"} isu "${toggleTarget?.title}"?`}
+        confirmLabel="Terapkan"
+        busy={busy}
+        onConfirm={confirmToggleIssue}
+        onCancel={() => setToggleTarget(null)}
+      />
     </div>
   );
 }

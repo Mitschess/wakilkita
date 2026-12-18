@@ -1,44 +1,61 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { profiledCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalIsoDate,
   optionalString,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
+  parseSort,
   requireString,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
 export const dynamic = "force-dynamic";
 
+const ALLOWED_SORTS = ["updated_at", "created_at", "statement_date", "stance"] as const;
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const { page, limit, from, to } = parsePagination(searchParams, 20, 100);
+  const { field, ascending } = parseSort(searchParams, ALLOWED_SORTS, "updated_at", false);
   const personId = searchParams.get("person_id");
   const issueId = searchParams.get("issue_id");
+  const verificationStatus = searchParams.get("verification_status");
+  const isPublished = parseBooleanParam(searchParams, "is_published");
+  const q = (searchParams.get("q") ?? "").trim();
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const all = profiledCandidates.flatMap((c) =>
       (c.issueStances ?? []).map((st) => ({ ...st, person_id: c.id, person_name: c.name })),
     );
     const filtered = all.filter((s) => {
       if (personId && s.person_id !== personId) return false;
       if (issueId && s.issueId !== issueId) return false;
+      if (q && !s.stance.toLowerCase().includes(q.toLowerCase())) return false;
       return true;
     });
     return ok(filtered.slice(from, to + 1), {
       page,
       limit,
       total: filtered.length,
-      totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
+      totalPages: totalPagesFor(filtered.length, limit),
       source: "static",
     });
+  }
+
+  if ((personId && !isUuid(personId)) || (issueId && !isUuid(issueId))) {
+    return fail(400, "VALIDATION_ERROR", "Parameter 'person_id' / 'issue_id' harus berupa UUID valid.");
   }
 
   try {
@@ -49,11 +66,15 @@ export async function GET(req: Request) {
         "*, persons(id, full_name, slug, photo_url), issues(id, slug, title, category), issue_stance_sources(*, news_sources(*))",
         { count: "exact" },
       )
-      .order("updated_at", { ascending: false })
+      .order(field, { ascending, nullsFirst: false })
       .range(from, to);
 
-    if (personId && isUuid(personId)) query = query.eq("person_id", personId);
-    if (issueId && isUuid(issueId)) query = query.eq("issue_id", issueId);
+    if (personId) query = query.eq("person_id", personId);
+    if (issueId) query = query.eq("issue_id", issueId);
+    if (verificationStatus) query = query.eq("verification_status", verificationStatus);
+    if (isPublished !== undefined) query = query.eq("is_published", isPublished);
+    const orExpr = buildIlikeOr(["stance", "description"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -63,7 +84,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

@@ -107,18 +107,17 @@ export async function writeAuditLog(entry: {
   recordId?: string | null;
   oldData?: unknown;
   newData?: unknown;
-}) {
-  try {
-    const admin = createAdminClient();
-    await admin.from("audit_logs").insert({
-      actor_id: entry.actorId,
-      action: entry.action,
-      table_name: entry.tableName,
-      record_id: entry.recordId ?? null,
-      old_data: entry.oldData ?? null,
-      new_data: entry.newData ?? null,
-    });
-  } catch (err) {
-    console.warn("Audit log write failed:", err);
+}): Promise<void> {
+  const admin = createAdminClient();
+  const { error } = await admin.from("audit_logs").insert({
+    actor_id: entry.actorId,
+    action: entry.action,
+    table_name: entry.tableName,
+    record_id: entry.recordId ?? null,
+    old_data: entry.oldData ?? null,
+    new_data: entry.newData ?? null,
+  });
+  if (error) {
+    throw new Error(`Audit log gagal ditulis (${entry.tableName}/${entry.action}): ${error.message}`);
   }
 }

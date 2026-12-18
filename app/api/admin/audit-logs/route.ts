@@ -1,10 +1,10 @@
-import { requireStaff } from "@/lib/api/auth";
-import { handleSupabaseError, ok, parsePagination } from "@/lib/api/http";
+import { requireAdmin } from "@/lib/api/auth";
+import { handleSupabaseError, ok, parsePagination, totalPagesFor } from "@/lib/api/http";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
-  const auth = await requireStaff();
+  const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(req.url);
@@ -29,6 +29,6 @@ export async function GET(req: Request) {
     page,
     limit,
     total,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
+    totalPages: totalPagesFor(total, limit),
   });
 }

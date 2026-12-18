@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import type { Metadata } from "next";
 import { fetchAllCandidatesSummary, fetchAllParties } from "@/lib/db/repository";
 import { PartyExplorer } from "@/components/partai/PartyExplorer";

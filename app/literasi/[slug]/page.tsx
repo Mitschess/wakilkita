@@ -2,16 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Clock, PenLine, Sparkles } from "lucide-react";
-import { mockArticles } from "@/lib/data/articles";
 import { fetchAllArticles, fetchArticleBySlug } from "@/lib/db/repository";
 import { Markdown, extractHeadings } from "@/components/literacy/Markdown";
 import { Card, Container, Crumbs } from "@/components/ui/kit";
 
-type Props = { params: Promise<{ slug: string }> };
+export const dynamic = "force-dynamic";
 
-export function generateStaticParams() {
-  return mockArticles.map((a) => ({ slug: a.slug }));
-}
+type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;

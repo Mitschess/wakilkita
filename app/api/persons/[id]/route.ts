@@ -1,10 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { getCandidateBySlug, mockCandidates } from "@/lib/data/candidates";
 import {
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalIsoDate,
@@ -22,6 +23,7 @@ export async function GET(_req: Request, { params }: Params) {
   const { id } = await params;
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const found = getCandidateBySlug(id) ?? mockCandidates.find((c) => c.id === id);
     if (!found) return fail(404, "NOT_FOUND", "Tokoh tidak ditemukan.");
     return ok(found, { source: "static" });

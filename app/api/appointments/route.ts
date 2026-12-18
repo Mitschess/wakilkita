@@ -1,18 +1,22 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mockCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalIsoDate,
   optionalString,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
   parseSort,
   requireString,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -28,8 +32,11 @@ export async function GET(req: Request) {
   const personId = searchParams.get("person_id");
   const positionId = searchParams.get("position_id");
   const status = searchParams.get("status");
+  const q = (searchParams.get("q") ?? "").trim();
+  const isPublished = parseBooleanParam(searchParams, "is_published");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const items = mockCandidates
       .filter((c) => c.currentOffice)
       .filter((c) => !personId || c.id === personId || c.slug === personId)
@@ -50,6 +57,10 @@ export async function GET(req: Request) {
     });
   }
 
+  if ((personId && !isUuid(personId)) || (positionId && !isUuid(positionId))) {
+    return fail(400, "VALIDATION_ERROR", "Parameter 'person_id' / 'position_id' harus berupa UUID valid.");
+  }
+
   try {
     const supabase = await createClient();
     let query = supabase
@@ -60,11 +71,14 @@ export async function GET(req: Request) {
       .order(field, { ascending, nullsFirst: false })
       .range(from, to);
 
-    if (personId && isUuid(personId)) query = query.eq("person_id", personId);
-    if (positionId && isUuid(positionId)) query = query.eq("position_id", positionId);
+    if (personId) query = query.eq("person_id", personId);
+    if (positionId) query = query.eq("position_id", positionId);
     if (status && STATUSES.includes(status as (typeof STATUSES)[number])) {
       query = query.eq("appointment_status", status);
     }
+    if (isPublished !== undefined) query = query.eq("is_published", isPublished);
+    const orExpr = buildIlikeOr(["notes", "appointment_reference"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -74,7 +88,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

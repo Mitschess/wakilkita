@@ -1,11 +1,22 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  type EntityMatchResult,
+  type ExtractedClaim,
+  type ExtractedEvent,
+  type ExtractedPolicyIssue,
+  type PartyLookup,
+  type PersonLookup,
+  type PositionLookup,
+  extractStructuredEntities,
+} from "./matching";
 
-export interface PersonLookup {
-  id: string;
-  full_name: string;
-  slug: string;
-  aliases: string[];
+export type { PartyLookup, PersonLookup, PositionLookup };
+
+export interface PipelineLookups {
+  persons: PersonLookup[];
+  parties: PartyLookup[];
+  positions: PositionLookup[];
 }
 
 interface ExtractedProposalDraft {
@@ -17,6 +28,7 @@ interface ExtractedProposalDraft {
     | "track_record_update"
     | "new_promise_evidence"
     | "new_performance_metric"
+    | "new_issue_stance"
     | "other";
   target_table: string;
   operation: "insert" | "update" | "close_appointment";
@@ -25,90 +37,27 @@ interface ExtractedProposalDraft {
   proposed_data: Record<string, unknown>;
 }
 
-function normalizeName(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/[.,'"`]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function matchPersonMentions(
-  text: string,
-  persons: PersonLookup[],
-): { person: PersonLookup; mentionedName: string; confidence: number; method: "exact_name" | "alias" | "entity_matching"; context: string }[] {
-  const lower = text.toLowerCase();
-  const matches: {
-    person: PersonLookup;
-    mentionedName: string;
-    confidence: number;
-    method: "exact_name" | "alias" | "entity_matching";
-    context: string;
-  }[] = [];
-
-  for (const p of persons) {
-    const fullLower = p.full_name.toLowerCase();
-    let idx = lower.indexOf(fullLower);
-    let method: "exact_name" | "alias" | "entity_matching" = "exact_name";
-    let matchedText = p.full_name;
-    let confidence = 0.96;
-
-    if (idx === -1 && p.aliases.length > 0) {
-      for (const alias of p.aliases) {
-        if (alias.trim().length < 4) continue;
-        const aIdx = lower.indexOf(alias.toLowerCase());
-        if (aIdx !== -1) {
-          idx = aIdx;
-          method = "alias";
-          matchedText = alias;
-          confidence = 0.88;
-          break;
-        }
-      }
-    }
-
-    // Cek 2 kata pertama nama lengkap (mis. "Anies Baswedan", "Prabowo Subianto", "Khofifah Indar")
-    if (idx === -1) {
-      const parts = normalizeName(p.full_name).split(" ").filter((w) => w.length >= 3);
-      if (parts.length >= 2) {
-        const twoWords = `${parts[0]} ${parts[1]}`;
-        const tIdx = lower.indexOf(twoWords);
-        if (tIdx !== -1) {
-          idx = tIdx;
-          method = "entity_matching";
-          matchedText = twoWords;
-          confidence = 0.78;
-        }
-      }
-    }
-
-    if (idx !== -1) {
-      const start = Math.max(0, idx - 80);
-      const end = Math.min(text.length, idx + 180);
-      matches.push({
-        person: p,
-        mentionedName: matchedText,
-        confidence,
-        method,
-        context: text.slice(start, end).trim(),
-      });
-    }
-
-    if (matches.length >= 5) break;
-  }
-
-  return matches;
+interface LlmStructuredPayload {
+  model: string;
+  parties?: { name: string; confidence: number }[];
+  positions?: { name: string; confidence: number }[];
+  political_events?: ExtractedEvent[];
+  claims?: ExtractedClaim[];
+  policy_issues?: ExtractedPolicyIssue[];
+  proposals: ExtractedProposalDraft[];
 }
 
 function heuristicExtractProposals(
   article: { title: string; summary: string | null; content: string | null; published_at: string | null },
-  mentions: ReturnType<typeof matchPersonMentions>,
+  personMentions: EntityMatchResult[],
 ): ExtractedProposalDraft[] {
   const fullText = `${article.title}. ${article.summary ?? ""} ${article.content ?? ""}`.trim();
   const lower = fullText.toLowerCase();
   const proposals: ExtractedProposalDraft[] = [];
 
-  for (const m of mentions) {
+  for (const m of personMentions) {
+    if (!m.entityId || m.method === "ambiguous" || m.method === "unmatched") continue;
+
     let update_type: ExtractedProposalDraft["update_type"] = "new_track_record";
     let target_table = "track_records";
     let operation: ExtractedProposalDraft["operation"] = "insert";
@@ -154,7 +103,7 @@ function heuristicExtractProposals(
           };
 
     proposals.push({
-      person_name: m.person.full_name,
+      person_name: m.canonicalName,
       update_type,
       target_table,
       operation,
@@ -167,19 +116,55 @@ function heuristicExtractProposals(
   return proposals;
 }
 
+function parseLlmJsonPayload(rawText: string, model: string): LlmStructuredPayload | null {
+  const cleaned = rawText.replace(/```json|```/gi, "").trim();
+  const parsed = JSON.parse(cleaned);
+  if (Array.isArray(parsed)) {
+    return { model, proposals: parsed as ExtractedProposalDraft[] };
+  }
+  if (parsed && typeof parsed === "object") {
+    const obj = parsed as Record<string, unknown>;
+    return {
+      model,
+      parties: Array.isArray(obj.parties) ? (obj.parties as { name: string; confidence: number }[]) : [],
+      positions: Array.isArray(obj.positions) ? (obj.positions as { name: string; confidence: number }[]) : [],
+      political_events: Array.isArray(obj.political_events) ? (obj.political_events as ExtractedEvent[]) : [],
+      claims: Array.isArray(obj.claims) ? (obj.claims as ExtractedClaim[]) : [],
+      policy_issues: Array.isArray(obj.policy_issues) ? (obj.policy_issues as ExtractedPolicyIssue[]) : [],
+      proposals: Array.isArray(obj.proposals) ? (obj.proposals as ExtractedProposalDraft[]) : [],
+    };
+  }
+  return null;
+}
+
 async function tryLlmExtraction(
   article: { title: string; summary: string | null; content: string | null },
-  matchedNames: string[],
-): Promise<{ model: string; proposals: ExtractedProposalDraft[] } | null> {
-  const prompt = `Ekstrak fakta rekam jejak politik atau perubahan jabatan dari berita Indonesia berikut KHUSUS untuk tokoh yang disebut (${matchedNames.join(", ")}).
+  contextNames: { persons: string[]; parties: string[]; positions: string[] },
+): Promise<{ result: LlmStructuredPayload | null; attemptedProvider: string | null; llmError: string | null }> {
+  const prompt = `Analisis berita politik Indonesia berikut secara objektif.
 Judul: ${article.title}
-Ringkasan: ${(article.summary ?? article.content ?? "").slice(0, 2000)}
+Isi/Ringkasan: ${(article.summary ?? article.content ?? "").slice(0, 2400)}
 
-Balas HANYA JSON array (maksimal 3 item) dengan skema:
-[{"person_name":"...","update_type":"new_track_record|appointment_change|new_promise_evidence","target_table":"track_records|appointments","operation":"insert|update","confidence":0.0-1.0,"evidence_excerpt":"kutipan singkat","proposed_data":{"title":"...","description":"...","category":"policy|achievement|controversy|legal_case|career|public_statement"}}]`;
+Referensi tokoh terdeteksi: ${contextNames.persons.join(", ") || "-"}
+Referensi partai: ${contextNames.parties.join(", ") || "-"}
+Referensi jabatan: ${contextNames.positions.join(", ") || "-"}
+
+Balas HANYA JSON object valid dengan skema:
+{
+  "parties": [{"name":"...","confidence":0.0-1.0}],
+  "positions": [{"name":"...","confidence":0.0-1.0}],
+  "political_events": [{"type":"appointment|resignation|legislation|legal_case|election|policy|statement","summary":"...","confidence":0.0-1.0}],
+  "claims": [{"speaker":"nama atau null","statement":"...","factualStatus":"confirmed|alleged|disputed|opinion","confidence":0.0-1.0}],
+  "policy_issues": [{"topic":"...","keywords":["..."],"confidence":0.0-1.0}],
+  "proposals": [{"person_name":"...","update_type":"new_track_record|appointment_change|new_promise_evidence|new_performance_metric|new_issue_stance","target_table":"track_records|appointments|promise_evidences|performance_metrics|issue_stances","operation":"insert|update","confidence":0.0-1.0,"evidence_excerpt":"kutipan singkat","proposed_data":{"title":"...","description":"...","category":"policy|achievement|controversy|legal_case|career|public_statement"}}]
+}`;
+
+  const errors: string[] = [];
+  let attemptedProvider: string | null = null;
 
   // 1. Gemini API
   if (process.env.GEMINI_API_KEY) {
+    attemptedProvider = "gemini-2.0-flash";
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
@@ -190,53 +175,69 @@ Balas HANYA JSON array (maksimal 3 item) dengan skema:
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
           }),
-          signal: AbortSignal.timeout(12000),
+          signal: AbortSignal.timeout(15000),
         },
       );
       if (res.ok) {
         const json = await res.json();
-        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? "[]";
-        const parsed = JSON.parse(rawText);
-        if (Array.isArray(parsed)) {
-          return { model: "gemini-2.0-flash", proposals: parsed as ExtractedProposalDraft[] };
-        }
+        const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
+        const parsed = parseLlmJsonPayload(rawText, "gemini-2.0-flash");
+        if (parsed) return { result: parsed, attemptedProvider, llmError: null };
+      } else {
+        errors.push(`Gemini HTTP ${res.status}`);
       }
-    } catch {
-      /* fallback */
+    } catch (e) {
+      errors.push(`Gemini: ${e instanceof Error ? e.message : "error"}`);
     }
   }
 
-  // 2. OpenAI API
-  if (process.env.OPENAI_API_KEY) {
+  // 2. OpenAI / OpenAI-compatible (OpenAI, Groq, OpenRouter)
+  const openAiKey = process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY || process.env.OPENROUTER_API_KEY;
+  if (openAiKey) {
+    const baseUrl =
+      process.env.OPENAI_BASE_URL ||
+      (process.env.GROQ_API_KEY && !process.env.OPENAI_API_KEY
+        ? "https://api.groq.com/openai/v1"
+        : process.env.OPENROUTER_API_KEY && !process.env.OPENAI_API_KEY
+          ? "https://openrouter.ai/api/v1"
+          : "https://api.openai.com/v1");
+    const model =
+      process.env.OPENAI_MODEL ||
+      (process.env.GROQ_API_KEY && !process.env.OPENAI_API_KEY
+        ? "llama-3.3-70b-versatile"
+        : "gpt-4o-mini");
+    attemptedProvider = model;
     try {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      const res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+          Authorization: `Bearer ${openAiKey}`,
         },
         body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+          model,
           messages: [{ role: "user", content: prompt }],
           temperature: 0.1,
+          response_format: { type: "json_object" },
         }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(15000),
       });
       if (res.ok) {
         const json = await res.json();
-        const rawText = (json?.choices?.[0]?.message?.content ?? "[]").replace(/```json|```/g, "").trim();
-        const parsed = JSON.parse(rawText);
-        if (Array.isArray(parsed)) {
-          return { model: process.env.OPENAI_MODEL || "gpt-4o-mini", proposals: parsed as ExtractedProposalDraft[] };
-        }
+        const rawText = json?.choices?.[0]?.message?.content ?? "{}";
+        const parsed = parseLlmJsonPayload(rawText, model);
+        if (parsed) return { result: parsed, attemptedProvider, llmError: null };
+      } else {
+        errors.push(`OpenAI/Compat HTTP ${res.status}`);
       }
-    } catch {
-      /* fallback */
+    } catch (e) {
+      errors.push(`OpenAI/Compat: ${e instanceof Error ? e.message : "error"}`);
     }
   }
 
   // 3. Anthropic Claude API
   if (process.env.ANTHROPIC_API_KEY) {
+    attemptedProvider = "claude-3-5-haiku";
     try {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
@@ -247,31 +248,73 @@ Balas HANYA JSON array (maksimal 3 item) dengan skema:
         },
         body: JSON.stringify({
           model: "claude-3-5-haiku-latest",
-          max_tokens: 900,
+          max_tokens: 1200,
           messages: [{ role: "user", content: prompt }],
         }),
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(15000),
       });
       if (res.ok) {
         const json = await res.json();
-        const rawText = (json?.content?.[0]?.text ?? "[]").replace(/```json|```/g, "").trim();
-        const parsed = JSON.parse(rawText);
-        if (Array.isArray(parsed)) {
-          return { model: "claude-3-5-haiku", proposals: parsed as ExtractedProposalDraft[] };
-        }
+        const rawText = json?.content?.[0]?.text ?? "{}";
+        const parsed = parseLlmJsonPayload(rawText, "claude-3-5-haiku");
+        if (parsed) return { result: parsed, attemptedProvider, llmError: null };
+      } else {
+        errors.push(`Anthropic HTTP ${res.status}`);
       }
-    } catch {
-      /* fallback */
+    } catch (e) {
+      errors.push(`Anthropic: ${e instanceof Error ? e.message : "error"}`);
     }
   }
 
-  return null;
+  return {
+    result: null,
+    attemptedProvider,
+    llmError: errors.length > 0 ? errors.join("; ") : null,
+  };
+}
+
+async function saveArticleMentions(
+  admin: SupabaseClient,
+  articleId: string,
+  allMentions: EntityMatchResult[],
+): Promise<void> {
+  for (const m of allMentions) {
+    const baseRow = {
+      article_id: articleId,
+      person_id: m.entityType === "person" ? m.entityId : null,
+      mentioned_name: m.mentionedName,
+      match_confidence: Number(m.confidence.toFixed(4)),
+      match_method: m.method,
+      context: m.context.slice(0, 500),
+      identity_reviewed: false,
+    };
+
+    const extendedRow = {
+      ...baseRow,
+      entity_type: m.entityType,
+      matched_entity_id: m.entityId,
+      ambiguous_candidates: m.ambiguousCandidates ?? [],
+    };
+
+    const { error } = await admin.from("article_mentions").upsert(extendedRow, {
+      onConflict: "article_id,entity_type,mentioned_name",
+    });
+
+    if (error && (error.code === "42703" || error.code === "PGRST204" || error.code === "42P10")) {
+      // Kompatibel jika migrasi kolom baru belum dijalankan
+      if (m.entityType === "person" && m.entityId) {
+        await admin.from("article_mentions").upsert(baseRow, {
+          onConflict: "article_id,person_id,mentioned_name",
+        });
+      }
+    }
+  }
 }
 
 export async function processArticleExtraction(
   admin: SupabaseClient,
   articleId: string,
-  cachedPersons?: PersonLookup[],
+  cachedLookupsOrPersons?: PipelineLookups | PersonLookup[],
 ): Promise<{
   mentionsFound: number;
   proposalsCreated: number;
@@ -292,47 +335,75 @@ export async function processArticleExtraction(
     .update({ processing_status: "processing" })
     .eq("id", articleId);
 
-  let persons = cachedPersons;
-  if (!persons) {
-    const { data: personRows } = await admin
-      .from("persons")
-      .select("id, full_name, slug, aliases")
-      .eq("is_published", true)
-      .limit(2000);
-    persons = (personRows ?? []) as PersonLookup[];
+  let lookups: PipelineLookups;
+  if (Array.isArray(cachedLookupsOrPersons)) {
+    const [{ data: partyRows }, { data: posRows }] = await Promise.all([
+      admin.from("parties").select("id, name, short_name, slug").limit(100),
+      admin.from("positions").select("id, name, slug").limit(200),
+    ]);
+    lookups = {
+      persons: cachedLookupsOrPersons,
+      parties: (partyRows ?? []) as PartyLookup[],
+      positions: (posRows ?? []) as PositionLookup[],
+    };
+  } else if (cachedLookupsOrPersons) {
+    lookups = cachedLookupsOrPersons;
+  } else {
+    const [{ data: personRows }, { data: partyRows }, { data: posRows }] = await Promise.all([
+      admin.from("persons").select("id, full_name, slug, aliases").eq("is_published", true).limit(2000),
+      admin.from("parties").select("id, name, short_name, slug").limit(100),
+      admin.from("positions").select("id, name, slug").limit(200),
+    ]);
+    lookups = {
+      persons: (personRows ?? []) as PersonLookup[],
+      parties: (partyRows ?? []) as PartyLookup[],
+      positions: (posRows ?? []) as PositionLookup[],
+    };
   }
+
   const text = `${article.title}. ${article.summary ?? ""} ${article.content ?? ""}`;
-  const mentions = matchPersonMentions(text, persons);
+  const structured = extractStructuredEntities(text, lookups);
 
-  // Simpan mentions
-  for (const m of mentions) {
-    await admin.from("article_mentions").upsert(
-      {
-        article_id: article.id,
-        person_id: m.person.id,
-        mentioned_name: m.mentionedName,
-        match_confidence: Number(m.confidence.toFixed(4)),
-        match_method: m.method,
-        context: m.context.slice(0, 500),
-        identity_reviewed: false,
-      },
-      { onConflict: "article_id,person_id,mentioned_name" },
-    );
-  }
+  const allMentions: EntityMatchResult[] = [
+    ...structured.persons,
+    ...structured.parties,
+    ...structured.positions,
+    ...structured.unmatched,
+  ];
+  await saveArticleMentions(admin, article.id, allMentions);
 
-  let modelName = "local-rule-v1";
+  let modelName = "local-structured-v2";
   let drafts: ExtractedProposalDraft[] = [];
+  let llmMeta: { attemptedProvider: string | null; llmError: string | null } = {
+    attemptedProvider: null,
+    llmError: null,
+  };
 
-  if (mentions.length > 0) {
-    const llmResult = await tryLlmExtraction(
-      article,
-      mentions.map((m) => m.person.full_name),
-    );
-    if (llmResult && llmResult.proposals.length > 0) {
-      modelName = llmResult.model;
-      drafts = llmResult.proposals;
+  if (structured.persons.length > 0 || structured.parties.length > 0 || structured.positions.length > 0) {
+    const llmAttempt = await tryLlmExtraction(article, {
+      persons: structured.persons.map((p) => p.canonicalName),
+      parties: structured.parties.map((p) => p.canonicalName),
+      positions: structured.positions.map((p) => p.canonicalName),
+    });
+    llmMeta = { attemptedProvider: llmAttempt.attemptedProvider, llmError: llmAttempt.llmError };
+
+    if (llmAttempt.result) {
+      modelName = llmAttempt.result.model;
+      if (llmAttempt.result.political_events?.length) {
+        structured.politicalEvents = llmAttempt.result.political_events;
+      }
+      if (llmAttempt.result.claims?.length) {
+        structured.claims = llmAttempt.result.claims;
+      }
+      if (llmAttempt.result.policy_issues?.length) {
+        structured.policyIssues = llmAttempt.result.policy_issues;
+      }
+      drafts =
+        llmAttempt.result.proposals.length > 0
+          ? llmAttempt.result.proposals
+          : heuristicExtractProposals(article, structured.persons);
     } else {
-      drafts = heuristicExtractProposals(article, mentions);
+      drafts = heuristicExtractProposals(article, structured.persons);
     }
   }
 
@@ -341,14 +412,49 @@ export async function processArticleExtraction(
     .insert({
       article_id: article.id,
       model_name: modelName,
-      prompt_version: "v1",
+      prompt_version: "v2",
       extracted_data: {
-        mentions: mentions.map((m) => ({
-          person_id: m.person.id,
-          name: m.person.full_name,
-          confidence: m.confidence,
-          method: m.method,
-        })),
+        llm: {
+          configured: Boolean(
+            process.env.GEMINI_API_KEY ||
+              process.env.OPENAI_API_KEY ||
+              process.env.GROQ_API_KEY ||
+              process.env.OPENROUTER_API_KEY ||
+              process.env.ANTHROPIC_API_KEY,
+          ),
+          attemptedProvider: llmMeta.attemptedProvider,
+          error: llmMeta.llmError,
+        },
+        entities: {
+          persons: structured.persons.map((m) => ({
+            entity_id: m.entityId,
+            name: m.canonicalName,
+            mentioned_name: m.mentionedName,
+            confidence: m.confidence,
+            method: m.method,
+            ambiguous_candidates: m.ambiguousCandidates,
+          })),
+          parties: structured.parties.map((m) => ({
+            party_id: m.entityId,
+            name: m.canonicalName,
+            confidence: m.confidence,
+            method: m.method,
+          })),
+          positions: structured.positions.map((m) => ({
+            position_id: m.entityId,
+            name: m.canonicalName,
+            confidence: m.confidence,
+            method: m.method,
+          })),
+          unmatched: structured.unmatched.map((u) => ({
+            name: u.mentionedName,
+            confidence: u.confidence,
+            context: u.context,
+          })),
+        },
+        political_events: structured.politicalEvents,
+        claims: structured.claims,
+        policy_issues: structured.policyIssues,
         proposals: drafts,
       },
       processing_status: "completed",
@@ -358,12 +464,12 @@ export async function processArticleExtraction(
 
   let proposalsCreated = 0;
   for (const draft of drafts) {
-    const matchedMention = mentions.find(
-      (m) => m.person.full_name.toLowerCase() === (draft.person_name || "").toLowerCase(),
-    ) ?? mentions[0];
-    if (!matchedMention) continue;
+    const matchedMention =
+      structured.persons.find(
+        (m) => m.entityId && m.canonicalName.toLowerCase() === (draft.person_name || "").toLowerCase(),
+      ) ?? structured.persons.find((m) => Boolean(m.entityId));
+    if (!matchedMention?.entityId) continue;
 
-    // Hindari duplikasi proposal untuk artikel + tokoh + judul yang sama
     const { data: existingLink } = await admin
       .from("proposed_update_sources")
       .select("proposed_update_id, proposed_updates!inner(person_id)")
@@ -371,7 +477,7 @@ export async function processArticleExtraction(
       .limit(20);
 
     const alreadyHasPerson = (existingLink ?? []).some(
-      (l) => (l.proposed_updates as unknown as { person_id?: string })?.person_id === matchedMention.person.id,
+      (l) => (l.proposed_updates as unknown as { person_id?: string })?.person_id === matchedMention.entityId,
     );
     if (alreadyHasPerson) continue;
 
@@ -379,7 +485,7 @@ export async function processArticleExtraction(
       .from("proposed_updates")
       .insert({
         extraction_run_id: runRow?.id ?? null,
-        person_id: matchedMention.person.id,
+        person_id: matchedMention.entityId,
         update_type: draft.update_type,
         target_table: draft.target_table || "track_records",
         target_id: null,
@@ -408,7 +514,7 @@ export async function processArticleExtraction(
     .eq("id", article.id);
 
   return {
-    mentionsFound: mentions.length,
+    mentionsFound: allMentions.length,
     proposalsCreated,
     modelName,
   };

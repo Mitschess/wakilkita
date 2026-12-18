@@ -68,6 +68,50 @@ export function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
+/**
+ * Sanitasi term pencarian agar aman dipakai di filter PostgREST `.ilike` / `.or(...)`
+ * dan tidak bisa menyisipkan operator PostgREST (koma, kurung, wildcard liar).
+ */
+export function sanitizeSearchTerm(raw: string, maxLen = 120): string {
+  return raw
+    .trim()
+    .slice(0, maxLen)
+    .replace(/[,()*\\"']/g, " ")
+    .replace(/\\/g, "")
+    .replace(/%/g, "\\%")
+    .replace(/_/g, "\\_")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function buildIlikeOr(columns: readonly string[], rawQuery: string): string | null {
+  const safe = sanitizeSearchTerm(rawQuery);
+  if (!safe || columns.length === 0) return null;
+  return columns.map((col) => `${col}.ilike.%${safe}%`).join(",");
+}
+
+export function parseBooleanParam(
+  searchParams: URLSearchParams,
+  key: string,
+): boolean | undefined {
+  const raw = searchParams.get(key);
+  if (raw === "true" || raw === "1") return true;
+  if (raw === "false" || raw === "0") return false;
+  return undefined;
+}
+
+export function mockDisabledResponse() {
+  return fail(
+    503,
+    "SUPABASE_NOT_CONFIGURED",
+    "Supabase belum dikonfigurasi. Aktifkan WAKILKITA_ALLOW_MOCK_FALLBACK=true jika ingin memakai data mock secara eksplisit.",
+  );
+}
+
+export function totalPagesFor(total: number, limit: number): number {
+  return Math.max(1, Math.ceil(total / limit));
+}
+
 export async function parseJsonBody(req: Request): Promise<Record<string, unknown> | null> {
   try {
     const body = await req.json();
@@ -97,9 +141,10 @@ export function optionalString(
 ): string | null | undefined {
   if (!(field in obj)) return undefined;
   const v = obj[field];
-  if (v === null || v === "") return null;
+  if (v === null) return null;
   if (typeof v !== "string") return undefined;
   const trimmed = v.trim();
+  if (!trimmed) return null;
   return trimmed.length > maxLen ? trimmed.slice(0, maxLen) : trimmed;
 }
 

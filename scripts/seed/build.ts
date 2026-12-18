@@ -8,8 +8,9 @@
 
 import { mockCandidates, profiledCandidates } from "@/lib/data/candidates";
 import { mockParties } from "@/lib/data/parties";
-import { strategicIssues } from "@/lib/data/issues";
+import { antiHoaxTips, pemilu101Steps, strategicIssues } from "@/lib/data/issues";
 import { mockArticles, mockGlossary } from "@/lib/data/articles";
+import { quizCategories, quizQuestions } from "@/lib/data/quiz";
 import type { Candidate, CurrentOffice, OfficeKind, Source, VerificationStatus } from "@/lib/types";
 import { slugify, uuid } from "./uuid";
 
@@ -43,6 +44,8 @@ export const SEED_ORDER = [
   "issue_stance_sources",
   "literacy_articles",
   "glossary_terms",
+  "election_guides",
+  "quiz_questions",
 ] as const;
 
 export type SeedTable = (typeof SEED_ORDER)[number];
@@ -435,6 +438,50 @@ export function buildSeed(opts: SeedOptions): SeedData {
       related_terms: g.relatedTerms ?? [], is_published: true,
     });
   }
+
+  // ----- panduan pemilu 101 & kuis -----
+  for (const s of pemilu101Steps) {
+    out.election_guides.push({
+      id: uuid(`guide:step:${s.id}`),
+      guide_type: "pemilu101_step",
+      sort_order: s.step,
+      slug: `step-${s.id}`,
+      title: s.title,
+      description: s.description,
+      icon: nz(s.icon),
+      tips: s.tips,
+      metadata: {},
+      is_published: true,
+    });
+  }
+  antiHoaxTips.forEach((tip, i) => {
+    out.election_guides.push({
+      id: uuid(`guide:hoax:${tip.id}`),
+      guide_type: "anti_hoax_tip",
+      sort_order: i + 1,
+      slug: `hoax-${tip.id}`,
+      title: tip.title,
+      description: tip.description,
+      icon: nz(tip.icon),
+      tips: [],
+      metadata: {},
+      is_published: true,
+    });
+  });
+  const catLabel = new Map(quizCategories.map((c) => [c.id, c.label]));
+  quizQuestions.forEach((q, idx) => {
+    out.quiz_questions.push({
+      id: uuid(`quiz:${q.id}`),
+      slug: q.id,
+      category: q.category,
+      category_label: catLabel.get(q.category) ?? q.category,
+      category_icon: nz(q.categoryIcon),
+      question: q.question,
+      options: q.options,
+      sort_order: idx + 1,
+      is_published: true,
+    });
+  });
 
   // ----- keluarkan Map ke array -----
   out.regions = [...regions.values()];

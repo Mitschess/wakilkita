@@ -39,7 +39,10 @@ export default function LoginPage() {
   };
 
   useEffect(() => {
-    loadMe();
+    const t = setTimeout(() => {
+      void loadMe();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {

@@ -1,5 +1,5 @@
 {
-  "name": "literasi-unej",
+  "name": "wakilkita",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test --conditions=react-server tests/**/*.test.ts",
     "db:types": "supabase gen types typescript --project-id $SUPABASE_PROJECT_ID --schema public > lib/supabase/database.types.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed/run.ts"
   },

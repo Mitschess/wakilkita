@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 function getScrollY() {
@@ -8,13 +8,17 @@ function getScrollY() {
   return window.scrollY || document.documentElement.scrollTop || 0;
 }
 
+const emptySubscribe = () => () => {};
+
 export function ScrollToTop() {
   const [visible, setVisible] = useState(false);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
 
   useEffect(() => {
-    setMounted(true);
-
     const onScroll = () => setVisible(getScrollY() > 280);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });

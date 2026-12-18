@@ -1,33 +1,45 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mockCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalNumber,
   optionalString,
   optionalStringArray,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
+  parseSort,
   requireString,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
 export const dynamic = "force-dynamic";
 
+const ALLOWED_SORTS = ["created_at", "updated_at", "candidacy_role", "vote_count"] as const;
+
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const { page, limit, from, to } = parsePagination(searchParams, 20, 100);
+  const { field, ascending } = parseSort(searchParams, ALLOWED_SORTS, "created_at", false);
   const personId = searchParams.get("person_id");
   const electionId = searchParams.get("election_id");
   const partyId = searchParams.get("party_id");
+  const q = (searchParams.get("q") ?? "").trim();
+  const isPublished = parseBooleanParam(searchParams, "is_published");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const items = mockCandidates
       .filter((c) => !personId || c.id === personId || c.slug === personId)
+      .filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()))
       .map((c) => ({
         id: `cand-${c.id}`,
         person_id: c.id,
@@ -42,9 +54,17 @@ export async function GET(req: Request) {
       page,
       limit,
       total: items.length,
-      totalPages: Math.max(1, Math.ceil(items.length / limit)),
+      totalPages: totalPagesFor(items.length, limit),
       source: "static",
     });
+  }
+
+  if (
+    (personId && !isUuid(personId)) ||
+    (electionId && !isUuid(electionId)) ||
+    (partyId && !isUuid(partyId))
+  ) {
+    return fail(400, "VALIDATION_ERROR", "Parameter 'person_id' / 'election_id' / 'party_id' harus berupa UUID valid.");
   }
 
   try {
@@ -54,12 +74,15 @@ export async function GET(req: Request) {
       .select("*, persons(id, full_name, slug), parties(id, name, short_name, slug, color), elections(id, name, election_type, year), constituencies(id, name, province_name)", {
         count: "exact",
       })
-      .order("created_at", { ascending: false })
+      .order(field, { ascending })
       .range(from, to);
 
-    if (personId && isUuid(personId)) query = query.eq("person_id", personId);
-    if (electionId && isUuid(electionId)) query = query.eq("election_id", electionId);
-    if (partyId && isUuid(partyId)) query = query.eq("party_id", partyId);
+    if (personId) query = query.eq("person_id", personId);
+    if (electionId) query = query.eq("election_id", electionId);
+    if (partyId) query = query.eq("party_id", partyId);
+    if (isPublished !== undefined) query = query.eq("is_published", isPublished);
+    const orExpr = buildIlikeOr(["candidacy_role", "result_status", "vision_mission"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -69,7 +92,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

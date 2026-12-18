@@ -1,19 +1,24 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mockCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
+  isUuid,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalIsoDate,
   optionalString,
   optionalStringArray,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
   parseSort,
   requireString,
   slugifyText,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -30,8 +35,10 @@ export async function GET(req: Request) {
   const party = searchParams.get("party");
   const province = searchParams.get("province");
   const office = searchParams.get("office");
+  const isPublished = parseBooleanParam(searchParams, "is_published");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const ql = q.toLowerCase();
     const filtered = mockCandidates.filter((c) => {
       if (profileDepth && (c.profileDepth ?? "full") !== profileDepth) return false;
@@ -85,10 +92,17 @@ export async function GET(req: Request) {
       .range(from, to);
 
     if (q) {
-      query = query.or(`full_name.ilike.%${q}%,slug.ilike.%${q}%,biography.ilike.%${q}%`);
+      const orExpr = buildIlikeOr(["full_name", "slug", "biography"], q);
+      if (orExpr) query = query.or(orExpr);
     }
     if (profileDepth === "full" || profileDepth === "directory") {
       query = query.eq("profile_depth", profileDepth);
+    }
+    if (isPublished !== undefined) {
+      query = query.eq("is_published", isPublished);
+    }
+    if (party && isUuid(party)) {
+      query = query.eq("candidacies.party_id", party);
     }
 
     const { data, error, count } = await query;
@@ -99,7 +113,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

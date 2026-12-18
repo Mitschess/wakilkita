@@ -2,7 +2,13 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureDefaultPipelineFeeds } from "./sources";
 import { runFetchForFeed } from "./fetcher";
-import { processArticleExtraction, type PersonLookup } from "./extractor";
+import {
+  type PartyLookup,
+  type PersonLookup,
+  type PipelineLookups,
+  type PositionLookup,
+  processArticleExtraction,
+} from "./extractor";
 
 export interface SyncSummary {
   sourcesEnsured: number;
@@ -67,7 +73,6 @@ export async function runNewsSync(options?: {
     });
   }
 
-  // Ekstraksi artikel terbaru yang masih berstatus 'fetched' atau 'pending'
   const limit = options?.maxExtractions ?? 15;
   const { data: pendingArticles } = await admin
     .from("news_articles")
@@ -81,16 +86,21 @@ export async function runNewsSync(options?: {
   let proposalsCreated = 0;
 
   if ((pendingArticles ?? []).length > 0) {
-    const { data: personRows } = await admin
-      .from("persons")
-      .select("id, full_name, slug, aliases")
-      .eq("is_published", true)
-      .limit(2000);
-    const cachedPersons = (personRows ?? []) as PersonLookup[];
+    const [{ data: personRows }, { data: partyRows }, { data: positionRows }] = await Promise.all([
+      admin.from("persons").select("id, full_name, slug, aliases").eq("is_published", true).limit(2000),
+      admin.from("parties").select("id, name, short_name, slug").limit(100),
+      admin.from("positions").select("id, name, slug").limit(200),
+    ]);
+
+    const cachedLookups: PipelineLookups = {
+      persons: (personRows ?? []) as PersonLookup[],
+      parties: (partyRows ?? []) as PartyLookup[],
+      positions: (positionRows ?? []) as PositionLookup[],
+    };
 
     for (const art of pendingArticles ?? []) {
       try {
-        const ext = await processArticleExtraction(admin, art.id, cachedPersons);
+        const ext = await processArticleExtraction(admin, art.id, cachedLookups);
         articlesExtracted += 1;
         mentionsFound += ext.mentionsFound;
         proposalsCreated += ext.proposalsCreated;

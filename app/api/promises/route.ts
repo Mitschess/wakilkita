@@ -1,18 +1,23 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { profiledCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalIsoDate,
   optionalString,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
   parseSort,
   requireString,
+  sanitizeSearchTerm,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -31,8 +36,10 @@ export async function GET(req: Request) {
   const status = searchParams.get("status");
   const sector = searchParams.get("sector");
   const q = (searchParams.get("q") ?? "").trim();
+  const isPublished = parseBooleanParam(searchParams, "is_published");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const all = profiledCandidates.flatMap((c) =>
       c.promises.map((p) => ({ ...p, person_name: c.name })),
     );
@@ -54,6 +61,10 @@ export async function GET(req: Request) {
     });
   }
 
+  if (personId && !isUuid(personId)) {
+    return fail(400, "VALIDATION_ERROR", "Parameter 'person_id' harus berupa UUID valid.");
+  }
+
   try {
     const supabase = await createClient();
     let query = supabase
@@ -66,12 +77,14 @@ export async function GET(req: Request) {
       .order(field, { ascending })
       .range(from, to);
 
-    if (personId && isUuid(personId)) query = query.eq("person_id", personId);
+    if (personId) query = query.eq("person_id", personId);
     if (status && PROMISE_STATUSES.includes(status as (typeof PROMISE_STATUSES)[number])) {
       query = query.eq("status", status);
     }
-    if (sector) query = query.ilike("sector", sector);
-    if (q) query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
+    if (sector) query = query.ilike("sector", sanitizeSearchTerm(sector));
+    if (isPublished !== undefined) query = query.eq("is_published", isPublished);
+    const orExpr = buildIlikeOr(["title", "description", "sector"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -81,7 +94,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

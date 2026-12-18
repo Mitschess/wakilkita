@@ -1,5 +1,6 @@
-import { requireStaff, writeAuditLog } from "@/lib/api/auth";
+import { requireAdmin, requireStaff, writeAuditLog } from "@/lib/api/auth";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
@@ -10,6 +11,7 @@ import {
   parseJsonBody,
   parsePagination,
   requireString,
+  totalPagesFor,
 } from "@/lib/api/http";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +40,8 @@ export async function GET(req: Request) {
     .order("name", { ascending: true })
     .range(from, to);
 
-  if (q) query = query.or(`name.ilike.%${q}%,publisher.ilike.%${q}%,base_url.ilike.%${q}%`);
+  const orExpr = buildIlikeOr(["name", "publisher", "base_url"], q);
+  if (orExpr) query = query.or(orExpr);
 
   const { data, error, count } = await query;
   if (error) return handleSupabaseError(error);
@@ -48,12 +51,12 @@ export async function GET(req: Request) {
     page,
     limit,
     total,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
+    totalPages: totalPagesFor(total, limit),
   });
 }
 
 export async function POST(req: Request) {
-  const auth = await requireStaff();
+  const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
   const body = await parseJsonBody(req);

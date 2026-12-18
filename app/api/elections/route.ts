@@ -1,10 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mockCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalIsoDate,
   optionalNumber,
@@ -13,6 +15,7 @@ import {
   parsePagination,
   parseSort,
   requireString,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -29,6 +32,7 @@ export async function GET(req: Request) {
   const q = (searchParams.get("q") ?? "").trim();
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const map = new Map<string, { id: string; name: string; election_type: string; year: number }>();
     for (const c of mockCandidates) {
       const key = `${c.election.name}|${c.election.year}`;
@@ -66,7 +70,8 @@ export async function GET(req: Request) {
 
     if (year && Number.isFinite(Number(year))) query = query.eq("year", Number(year));
     if (type) query = query.eq("election_type", type);
-    if (q) query = query.ilike("name", `%${q}%`);
+    const orExpr = buildIlikeOr(["name", "description", "election_type"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -76,7 +81,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

@@ -81,7 +81,10 @@ export function PipelinePanel({ onNotify }: { onNotify: (msg: string) => void })
   }, [onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   const runAction = async (payload: Record<string, unknown>, successMsg: string, idKey?: string) => {
@@ -342,6 +345,11 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
 
   const [rejectTarget, setRejectTarget] = useState<ProposalRow | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [flagTarget, setFlagTarget] = useState<{
+    proposal: ProposalRow;
+    decision: "needs_more_evidence" | "request_revision";
+  } | null>(null);
+  const [flagNote, setFlagNote] = useState("");
   const [editTarget, setEditTarget] = useState<ProposalRow | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
@@ -372,7 +380,10 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
   }, [statusFilter, page, onNotify]);
 
   useEffect(() => {
-    load();
+    const t = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(t);
   }, [load]);
 
   const submitReview = async (
@@ -393,6 +404,8 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
       onNotify(successMsg);
       setRejectTarget(null);
       setRejectReason("");
+      setFlagTarget(null);
+      setFlagNote("");
       setEditTarget(null);
       await load();
     } catch (err) {
@@ -404,8 +417,9 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
 
   const openApproveModal = (p: ProposalRow) => {
     setEditTarget(p);
-    setEditTitle(String(p.proposed_data?.title ?? ""));
-    setEditDesc(String(p.proposed_data?.description ?? ""));
+    const d = p.proposed_data ?? {};
+    setEditTitle(String(d.title ?? d.stance ?? d.label ?? d.appointment_status ?? ""));
+    setEditDesc(String(d.description ?? d.value ?? d.notes ?? ""));
     setEditNotes("");
   };
 
@@ -558,8 +572,41 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
 
                 {p.rejection_reason && (
                   <p className="rounded-xl border border-rejected/30 bg-rejected/10 px-3.5 py-2 text-xs text-rejected">
-                    <strong>Alasan penolakan:</strong> {p.rejection_reason}
+                    <strong>Alasan / Catatan Penolakan:</strong> {p.rejection_reason}
                   </p>
+                )}
+
+                {p.verification_reviews && p.verification_reviews.length > 0 && (
+                  <div className="space-y-1.5 rounded-xl border border-line bg-cream/40 p-3.5">
+                    <p className="eyebrow text-ink-muted">
+                      Riwayat Keputusan ({p.verification_reviews.length})
+                    </p>
+                    <ul className="space-y-1.5 text-xs">
+                      {p.verification_reviews.map((rev) => (
+                        <li key={rev.id} className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-ink">
+                            <StatusBadge
+                              tone={
+                                rev.decision === "approved"
+                                  ? "ok"
+                                  : rev.decision === "rejected"
+                                    ? "bad"
+                                    : "warn"
+                              }
+                            >
+                              {rev.decision}
+                            </StatusBadge>{" "}
+                            <span className="text-ink-soft">
+                              {rev.notes || "Tanpa catatan tambahan"}
+                            </span>
+                          </span>
+                          <span className="font-mono text-[11px] text-ink-muted">
+                            {new Date(rev.reviewed_at).toLocaleString("id-ID")}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
 
                 {canAct && (
@@ -576,16 +623,24 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() =>
-                        submitReview(
-                          p.id,
-                          { decision: "needs_more_evidence", notes: "Perlu sumber tambahan." },
-                          "Ditandai sebagai sedang ditinjau.",
-                        )
-                      }
+                      onClick={() => {
+                        setFlagTarget({ proposal: p, decision: "needs_more_evidence" });
+                        setFlagNote("Perlu sumber tambahan untuk konfirmasi fakta.");
+                      }}
                       className={buttonClass.outline}
                     >
                       Minta Bukti Tambahan
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setFlagTarget({ proposal: p, decision: "request_revision" });
+                        setFlagNote("Perlu perbaikan redaksi/klasifikasi data.");
+                      }}
+                      className={buttonClass.outline}
+                    >
+                      Minta Revisi
                     </button>
                     <button
                       type="button"
@@ -620,9 +675,18 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
             e.preventDefault();
             if (!editTarget) return;
             const edited: Record<string, unknown> = {};
-            if (editTarget.target_table === "track_records") {
+            if (editTarget.target_table === "track_records" || editTarget.target_table === "promise_evidences") {
               if (editTitle.trim()) edited.title = editTitle.trim();
               if (editDesc.trim()) edited.description = editDesc.trim();
+            } else if (editTarget.target_table === "performance_metrics") {
+              if (editTitle.trim()) edited.label = editTitle.trim();
+              if (editDesc.trim()) edited.value = editDesc.trim();
+            } else if (editTarget.target_table === "issue_stances") {
+              if (editTitle.trim()) edited.stance = editTitle.trim();
+              if (editDesc.trim()) edited.description = editDesc.trim();
+            } else if (editTarget.target_table === "appointments") {
+              if (editTitle.trim()) edited.appointment_status = editTitle.trim();
+              if (editDesc.trim()) edited.notes = editDesc.trim();
             }
             submitReview(
               editTarget.id,
@@ -632,16 +696,38 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
           }}
           className="space-y-4"
         >
-          {editTarget?.target_table === "track_records" && (
+          {(editTarget?.target_table === "track_records" ||
+            editTarget?.target_table === "promise_evidences" ||
+            editTarget?.target_table === "performance_metrics" ||
+            editTarget?.target_table === "issue_stances" ||
+            editTarget?.target_table === "appointments") && (
             <>
-              <Field label="Judul Rekam Jejak (dapat dirapikan sebelum terbit)">
+              <Field
+                label={
+                  editTarget.target_table === "performance_metrics"
+                    ? "Label Metrik"
+                    : editTarget.target_table === "issue_stances"
+                      ? "Posisi / Sikap Isu"
+                      : editTarget.target_table === "appointments"
+                        ? "Status Jabatan"
+                        : "Judul (dapat dirapikan sebelum terbit)"
+                }
+              >
                 <input
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                   className={inputClass}
                 />
               </Field>
-              <Field label="Deskripsi">
+              <Field
+                label={
+                  editTarget.target_table === "performance_metrics"
+                    ? "Nilai Metrik"
+                    : editTarget.target_table === "appointments"
+                      ? "Catatan Jabatan"
+                      : "Deskripsi"
+                }
+              >
                 <textarea
                   rows={4}
                   value={editDesc}
@@ -665,6 +751,51 @@ export function ProposalsReviewPanel({ onNotify }: { onNotify: (msg: string) => 
             </button>
             <button type="submit" disabled={busy} className={buttonClass.accent}>
               {busy ? "Menerapkan..." : "Setujui & Terbitkan"}
+            </button>
+          </div>
+        </form>
+      </AdminModal>
+
+      {/* Modal Minta Bukti / Minta Revisi */}
+      <AdminModal
+        open={Boolean(flagTarget)}
+        title={
+          flagTarget?.decision === "request_revision"
+            ? "Minta Revisi Usulan"
+            : "Minta Bukti Tambahan"
+        }
+        onClose={() => setFlagTarget(null)}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!flagTarget) return;
+            submitReview(
+              flagTarget.proposal.id,
+              { decision: flagTarget.decision, notes: flagNote },
+              flagTarget.decision === "request_revision"
+                ? "Usulan ditandai butuh revisi dan dicatat di audit log."
+                : "Ditandai perlu bukti tambahan dan dicatat di audit log.",
+            );
+          }}
+          className="space-y-4"
+        >
+          <Field label="Catatan Verifikator" required>
+            <textarea
+              required
+              rows={3}
+              value={flagNote}
+              onChange={(e) => setFlagNote(e.target.value)}
+              className={textareaClass}
+              placeholder="Tuliskan bukti tambahan atau bagian yang perlu direvisi..."
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setFlagTarget(null)} className={buttonClass.outline}>
+              Batal
+            </button>
+            <button type="submit" disabled={busy || !flagNote.trim()} className={buttonClass.primary}>
+              {busy ? "Menyimpan..." : "Simpan Status Tinjauan"}
             </button>
           </div>
         </form>

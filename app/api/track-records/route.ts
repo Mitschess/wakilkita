@@ -1,18 +1,22 @@
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { profiledCandidates } from "@/lib/data/candidates";
 import {
+  buildIlikeOr,
   fail,
   handleSupabaseError,
   isUuid,
+  mockDisabledResponse,
   ok,
   optionalBoolean,
   optionalIsoDate,
   optionalString,
+  parseBooleanParam,
   parseJsonBody,
   parsePagination,
   parseSort,
   requireString,
+  totalPagesFor,
 } from "@/lib/api/http";
 import { requireStaff, writeAuditLog } from "@/lib/api/auth";
 
@@ -33,8 +37,10 @@ export async function GET(req: Request) {
   const verificationStatus = searchParams.get("verification_status");
   const entryKind = searchParams.get("entry_kind");
   const q = (searchParams.get("q") ?? "").trim();
+  const isPublished = parseBooleanParam(searchParams, "is_published");
 
   if (!isSupabaseConfigured()) {
+    if (!isMockFallbackAllowed()) return mockDisabledResponse();
     const all = profiledCandidates.flatMap((c) => [
       ...c.claims.map((cl) => ({ ...cl, entry_kind: "claim", person_name: c.name })),
       ...c.timeline.map((tl) => ({ ...tl, entry_kind: "timeline", person_name: c.name })),
@@ -58,6 +64,10 @@ export async function GET(req: Request) {
     });
   }
 
+  if (personId && !isUuid(personId)) {
+    return fail(400, "VALIDATION_ERROR", "Parameter 'person_id' harus berupa UUID valid.");
+  }
+
   try {
     const supabase = await createClient();
     let query = supabase
@@ -66,11 +76,13 @@ export async function GET(req: Request) {
       .order(field, { ascending, nullsFirst: false })
       .range(from, to);
 
-    if (personId && isUuid(personId)) query = query.eq("person_id", personId);
+    if (personId) query = query.eq("person_id", personId);
     if (category) query = query.eq("category", category);
     if (verificationStatus) query = query.eq("verification_status", verificationStatus);
     if (entryKind === "claim" || entryKind === "timeline") query = query.eq("entry_kind", entryKind);
-    if (q) query = query.or(`title.ilike.%${q}%,description.ilike.%${q}%`);
+    if (isPublished !== undefined) query = query.eq("is_published", isPublished);
+    const orExpr = buildIlikeOr(["title", "description"], q);
+    if (orExpr) query = query.or(orExpr);
 
     const { data, error, count } = await query;
     if (error) return handleSupabaseError(error);
@@ -80,7 +92,7 @@ export async function GET(req: Request) {
       page,
       limit,
       total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: totalPagesFor(total, limit),
       source: "supabase",
     });
   } catch (e) {

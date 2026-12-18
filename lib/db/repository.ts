@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isMockFallbackAllowed, isSupabaseConfigured } from "@/lib/supabase/env";
 import { mockCandidates, getCandidateBySlug as getStaticCandidateBySlug } from "@/lib/data/candidates";
 import { mockParties, getPartyBySlug as getStaticPartyBySlug, type Party as DetailedParty } from "@/lib/data/parties";
 import { strategicIssues, type StrategicIssue } from "@/lib/data/issues";
@@ -9,6 +9,9 @@ import {
   mockGlossary,
   getArticleBySlug as getStaticArticleBySlug,
 } from "@/lib/data/articles";
+import { antiHoaxTips, pemilu101Steps } from "@/lib/data/issues";
+import { quizCategories, quizQuestions } from "@/lib/data/quiz";
+import type { GuideItem, QuizOption, QuizQuestionItem } from "@/lib/quiz";
 import type {
   Candidate,
   Claim,
@@ -29,9 +32,18 @@ import type {
 
 // ============================================================
 // WakilKita — Unified Server Data Repository
-// Membaca dari Supabase jika .env.local terkonfigurasi & tabel berisi data;
-// fallback otomatis ke lib/data/* agar aplikasi tetap berjalan mulus lokal.
+// Membaca langsung dari Supabase. Fallback ke data statis (lib/data/*)
+// HANYA aktif jika WAKILKITA_ALLOW_MOCK_FALLBACK=true diset eksplisit.
 // ============================================================
+
+function assertMockAllowed(context: string, cause?: unknown): void {
+  if (!isMockFallbackAllowed()) {
+    const detail = cause instanceof Error ? cause.message : cause ? String(cause) : "";
+    throw new Error(
+      `Gagal memuat ${context} dari Supabase${detail ? `: ${detail}` : ""}. Fallback mock dinonaktifkan.`,
+    );
+  }
+}
 
 type AnyRow = Record<string, unknown>;
 
@@ -192,6 +204,7 @@ export async function fetchAllCandidatesSummary(): Promise<{
   source: "supabase" | "static";
 }> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed("daftar kandidat (Supabase belum dikonfigurasi)");
     return { candidates: mockCandidates, source: "static" };
   }
 
@@ -217,21 +230,24 @@ export async function fetchAllCandidatesSummary(): Promise<{
       .order("full_name", { ascending: true })
       .limit(2000);
 
-    if (error || !data || data.length === 0) {
+    if (error) {
+      assertMockAllowed("daftar kandidat", error.message);
       return { candidates: mockCandidates, source: "static" };
     }
 
     return {
-      candidates: data.map((row) => mapPersonSummaryToCandidate(row as unknown as AnyRow)),
+      candidates: (data ?? []).map((row) => mapPersonSummaryToCandidate(row as unknown as AnyRow)),
       source: "supabase",
     };
-  } catch {
+  } catch (err) {
+    assertMockAllowed("daftar kandidat", err);
     return { candidates: mockCandidates, source: "static" };
   }
 }
 
 export async function fetchCandidateBySlug(slug: string): Promise<Candidate | undefined> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed(`profil kandidat ${slug}`);
     return getStaticCandidateBySlug(slug);
   }
 
@@ -257,9 +273,11 @@ export async function fetchCandidateBySlug(slug: string): Promise<Candidate | un
       .eq("slug", slug)
       .maybeSingle();
 
-    if (error || !person) {
+    if (error) {
+      assertMockAllowed(`profil kandidat ${slug}`, error.message);
       return getStaticCandidateBySlug(slug);
     }
+    if (!person) return undefined;
 
     const base = mapPersonSummaryToCandidate(person as unknown as AnyRow);
 
@@ -273,7 +291,8 @@ export async function fetchCandidateBySlug(slug: string): Promise<Candidate | un
     }
 
     return hydrateFullCandidate(supabase, base);
-  } catch {
+  } catch (err) {
+    assertMockAllowed(`profil kandidat ${slug}`, err);
     return getStaticCandidateBySlug(slug);
   }
 }
@@ -446,6 +465,7 @@ async function hydrateFullCandidate(
 export async function fetchCandidatesByIdsOrSlugs(ids: string[]): Promise<Candidate[]> {
   if (ids.length === 0) return [];
   if (!isSupabaseConfigured()) {
+    assertMockAllowed("perbandingan kandidat");
     return ids
       .map((id) => mockCandidates.find((c) => c.id === id || c.slug === id))
       .filter((c): c is Candidate => Boolean(c));
@@ -477,9 +497,11 @@ export async function fetchCandidatesByIdsOrSlugs(ids: string[]): Promise<Candid
           .eq(col, idOrSlug)
           .maybeSingle();
 
-        if (error || !data) {
+        if (error) {
+          assertMockAllowed(`kandidat ${idOrSlug}`, error.message);
           return mockCandidates.find((c) => c.id === idOrSlug || c.slug === idOrSlug);
         }
+        if (!data) return undefined;
 
         const base = mapPersonSummaryToCandidate(data as unknown as AnyRow);
         if (base.profileDepth === "directory" && base.currentOffice) {
@@ -495,7 +517,8 @@ export async function fetchCandidatesByIdsOrSlugs(ids: string[]): Promise<Candid
     );
 
     return results.filter((c): c is Candidate => Boolean(c));
-  } catch {
+  } catch (err) {
+    assertMockAllowed("perbandingan kandidat", err);
     return ids
       .map((id) => mockCandidates.find((c) => c.id === id || c.slug === id))
       .filter((c): c is Candidate => Boolean(c));
@@ -506,6 +529,7 @@ export async function fetchAllIssueStancesWithCandidates(): Promise<
   { issueId: string; candidate: Candidate; stance: IssueStance }[]
 > {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed("posisi isu kandidat");
     return mockCandidates.flatMap((c) =>
       (c.issueStances ?? []).map((st) => ({ issueId: st.issueId, candidate: c, stance: st })),
     );
@@ -522,13 +546,14 @@ export async function fetchAllIssueStancesWithCandidates(): Promise<
       )
       .eq("is_published", true);
 
-    if (error || !data || data.length === 0) {
+    if (error) {
+      assertMockAllowed("posisi isu kandidat", error.message);
       return mockCandidates.flatMap((c) =>
         (c.issueStances ?? []).map((st) => ({ issueId: st.issueId, candidate: c, stance: st })),
       );
     }
 
-    return (data as unknown as AnyRow[])
+    return ((data ?? []) as unknown as AnyRow[])
       .filter((row) => row.persons && row.issues)
       .map((row) => {
         const p = row.persons as AnyRow;
@@ -566,7 +591,8 @@ export async function fetchAllIssueStancesWithCandidates(): Promise<
         };
         return { issueId: stance.issueId, candidate, stance };
       });
-  } catch {
+  } catch (err) {
+    assertMockAllowed("posisi isu kandidat", err);
     return mockCandidates.flatMap((c) =>
       (c.issueStances ?? []).map((st) => ({ issueId: st.issueId, candidate: c, stance: st })),
     );
@@ -630,6 +656,7 @@ export async function fetchAllParties(parliamentOnly = true): Promise<{
   source: "supabase" | "static";
 }> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed("daftar partai");
     return { parties: mockParties, source: "static" };
   }
 
@@ -645,21 +672,24 @@ export async function fetchAllParties(parliamentOnly = true): Promise<{
     }
 
     const { data, error } = await query;
-    if (error || !data || data.length === 0) {
+    if (error) {
+      assertMockAllowed("daftar partai", error.message);
       return { parties: mockParties, source: "static" };
     }
 
     return {
-      parties: data.map((r) => mapPartyRow(r as unknown as AnyRow)),
+      parties: (data ?? []).map((r) => mapPartyRow(r as unknown as AnyRow)),
       source: "supabase",
     };
-  } catch {
+  } catch (err) {
+    assertMockAllowed("daftar partai", err);
     return { parties: mockParties, source: "static" };
   }
 }
 
 export async function fetchPartyBySlug(slug: string): Promise<DetailedParty | undefined> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed(`detail partai ${slug}`);
     return getStaticPartyBySlug(slug);
   }
 
@@ -671,12 +701,15 @@ export async function fetchPartyBySlug(slug: string): Promise<DetailedParty | un
       .eq("slug", slug)
       .maybeSingle();
 
-    if (error || !data) {
+    if (error) {
+      assertMockAllowed(`detail partai ${slug}`, error.message);
       return getStaticPartyBySlug(slug);
     }
+    if (!data) return undefined;
 
     return mapPartyRow(data as unknown as AnyRow);
-  } catch {
+  } catch (err) {
+    assertMockAllowed(`detail partai ${slug}`, err);
     return getStaticPartyBySlug(slug);
   }
 }
@@ -686,6 +719,7 @@ export async function fetchAllIssues(): Promise<{
   source: "supabase" | "static";
 }> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed("isu strategis");
     return { issues: strategicIssues, source: "static" };
   }
 
@@ -700,11 +734,12 @@ export async function fetchAllIssues(): Promise<{
       .eq("is_published", true)
       .order("title", { ascending: true });
 
-    if (error || !data || data.length === 0) {
+    if (error) {
+      assertMockAllowed("isu strategis", error.message);
       return { issues: strategicIssues, source: "static" };
     }
 
-    const issues: StrategicIssue[] = (data as unknown as AnyRow[]).map((row) => ({
+    const issues: StrategicIssue[] = ((data ?? []) as unknown as AnyRow[]).map((row) => ({
       id: String(row.id),
       slug: String(row.slug),
       title: String(row.title),
@@ -719,7 +754,8 @@ export async function fetchAllIssues(): Promise<{
     }));
 
     return { issues, source: "supabase" };
-  } catch {
+  } catch (err) {
+    assertMockAllowed("isu strategis", err);
     return { issues: strategicIssues, source: "static" };
   }
 }
@@ -729,6 +765,7 @@ export async function fetchAllArticles(): Promise<{
   source: "supabase" | "static";
 }> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed("artikel literasi");
     return { articles: mockArticles, source: "static" };
   }
 
@@ -740,11 +777,12 @@ export async function fetchAllArticles(): Promise<{
       .eq("is_published", true)
       .order("published_at", { ascending: false });
 
-    if (error || !data || data.length === 0) {
+    if (error) {
+      assertMockAllowed("artikel literasi", error.message);
       return { articles: mockArticles, source: "static" };
     }
 
-    const articles: LiteracyArticle[] = (data as unknown as AnyRow[]).map((row) => ({
+    const articles: LiteracyArticle[] = ((data ?? []) as unknown as AnyRow[]).map((row) => ({
       id: String(row.id),
       slug: String(row.slug),
       title: String(row.title),
@@ -758,13 +796,15 @@ export async function fetchAllArticles(): Promise<{
     }));
 
     return { articles, source: "supabase" };
-  } catch {
+  } catch (err) {
+    assertMockAllowed("artikel literasi", err);
     return { articles: mockArticles, source: "static" };
   }
 }
 
 export async function fetchArticleBySlug(slug: string): Promise<LiteracyArticle | undefined> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed(`artikel ${slug}`);
     return getStaticArticleBySlug(slug);
   }
 
@@ -777,9 +817,11 @@ export async function fetchArticleBySlug(slug: string): Promise<LiteracyArticle 
       .eq("is_published", true)
       .maybeSingle();
 
-    if (error || !data) {
+    if (error) {
+      assertMockAllowed(`artikel ${slug}`, error.message);
       return getStaticArticleBySlug(slug);
     }
+    if (!data) return undefined;
 
     const row = data as unknown as AnyRow;
     return {
@@ -794,7 +836,8 @@ export async function fetchArticleBySlug(slug: string): Promise<LiteracyArticle 
       readTime: Number(row.read_time_minutes ?? 5),
       tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
     };
-  } catch {
+  } catch (err) {
+    assertMockAllowed(`artikel ${slug}`, err);
     return getStaticArticleBySlug(slug);
   }
 }
@@ -804,6 +847,7 @@ export async function fetchAllGlossary(): Promise<{
   source: "supabase" | "static";
 }> {
   if (!isSupabaseConfigured()) {
+    assertMockAllowed("glosarium");
     return { glossary: mockGlossary, source: "static" };
   }
 
@@ -815,11 +859,12 @@ export async function fetchAllGlossary(): Promise<{
       .eq("is_published", true)
       .order("term", { ascending: true });
 
-    if (error || !data || data.length === 0) {
+    if (error) {
+      assertMockAllowed("glosarium", error.message);
       return { glossary: mockGlossary, source: "static" };
     }
 
-    const glossary: GlossaryTerm[] = (data as unknown as AnyRow[]).map((row) => ({
+    const glossary: GlossaryTerm[] = ((data ?? []) as unknown as AnyRow[]).map((row) => ({
       id: String(row.id),
       term: String(row.term),
       definition: String(row.definition),
@@ -827,7 +872,156 @@ export async function fetchAllGlossary(): Promise<{
     }));
 
     return { glossary, source: "supabase" };
-  } catch {
+  } catch (err) {
+    assertMockAllowed("glosarium", err);
     return { glossary: mockGlossary, source: "static" };
   }
+}
+
+export async function fetchElectionGuides(): Promise<{
+  steps: GuideItem[];
+  antiHoaxTips: GuideItem[];
+  source: "supabase" | "static";
+}> {
+  const staticResult = () => ({
+    steps: pemilu101Steps.map((s) => ({
+      id: s.id,
+      guideType: "pemilu101_step" as const,
+      sortOrder: s.step,
+      slug: `step-${s.id}`,
+      title: s.title,
+      description: s.description,
+      icon: s.icon,
+      tips: s.tips,
+    })),
+    antiHoaxTips: antiHoaxTips.map((t, i) => ({
+      id: t.id,
+      guideType: "anti_hoax_tip" as const,
+      sortOrder: i + 1,
+      slug: `hoax-${t.id}`,
+      title: t.title,
+      description: t.description,
+      icon: t.icon,
+      tips: [],
+    })),
+    source: "static" as const,
+  });
+
+  if (!isSupabaseConfigured()) {
+    assertMockAllowed("panduan Pemilu 101");
+    return staticResult();
+  }
+
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("election_guides")
+      .select("id, guide_type, sort_order, slug, title, description, icon, tips")
+      .eq("is_published", true)
+      .order("sort_order", { ascending: true });
+
+    if (error) {
+      assertMockAllowed("panduan Pemilu 101", error.message);
+      return staticResult();
+    }
+
+    const items: GuideItem[] = ((data ?? []) as unknown as AnyRow[]).map((r) => ({
+      id: String(r.id),
+      guideType: r.guide_type as GuideItem["guideType"],
+      sortOrder: Number(r.sort_order ?? 0),
+      slug: String(r.slug),
+      title: String(r.title),
+      description: String(r.description),
+      icon: String(r.icon ?? ""),
+      tips: Array.isArray(r.tips) ? (r.tips as string[]) : [],
+    }));
+
+    return {
+      steps: items.filter((i) => i.guideType === "pemilu101_step"),
+      antiHoaxTips: items.filter((i) => i.guideType === "anti_hoax_tip"),
+      source: "supabase",
+    };
+  } catch (err) {
+    assertMockAllowed("panduan Pemilu 101", err);
+    return staticResult();
+  }
+}
+
+export async function fetchQuizQuestions(): Promise<{
+  questions: QuizQuestionItem[];
+  source: "supabase" | "static";
+}> {
+  const catMap = new Map(quizCategories.map((c) => [c.id, c.label]));
+  const staticResult = () => ({
+    questions: quizQuestions.map((q) => ({
+      id: q.id,
+      slug: q.id,
+      category: q.category,
+      categoryLabel: catMap.get(q.category) ?? q.category,
+      categoryIcon: q.categoryIcon,
+      question: q.question,
+      options: q.options,
+    })),
+    source: "static" as const,
+  });
+
+  if (!isSupabaseConfigured()) {
+    assertMockAllowed("pertanyaan kuis");
+    return staticResult();
+  }
+
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("quiz_questions")
+      .select("id, slug, category, category_label, category_icon, question, options, sort_order")
+      .eq("is_published", true)
+      .order("sort_order", { ascending: true });
+
+    if (error) {
+      assertMockAllowed("pertanyaan kuis", error.message);
+      return staticResult();
+    }
+
+    const questions: QuizQuestionItem[] = ((data ?? []) as unknown as AnyRow[]).map((r) => ({
+      id: String(r.id),
+      slug: String(r.slug),
+      category: String(r.category),
+      categoryLabel: String(r.category_label ?? r.category),
+      categoryIcon: String(r.category_icon ?? ""),
+      question: String(r.question),
+      options: Array.isArray(r.options) ? (r.options as QuizOption[]) : [],
+    }));
+
+    return { questions, source: "supabase" };
+  } catch (err) {
+    assertMockAllowed("pertanyaan kuis", err);
+    return staticResult();
+  }
+}
+
+export async function fetchActiveNewsSources(): Promise<Source[]> {
+  if (!isSupabaseConfigured()) {
+    assertMockAllowed("daftar sumber publik");
+    return [];
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("news_sources")
+    .select("id, name, source_type, publisher, base_url, reliability_note")
+    .eq("is_active", true)
+    .order("name", { ascending: true });
+  if (error) {
+    assertMockAllowed("daftar sumber publik", error.message);
+    return [];
+  }
+  return ((data ?? []) as unknown as AnyRow[]).map((ns) => ({
+    id: String(ns.id),
+    name: String(ns.name),
+    url: String(ns.base_url ?? "#"),
+    sourceType: (ns.source_type as SourceType) ?? "other",
+    publisher: ns.publisher ? String(ns.publisher) : undefined,
+    accessedAt: new Date().toISOString().slice(0, 10),
+    reliabilityNote: ns.reliability_note ? String(ns.reliability_note) : undefined,
+  }));
 }

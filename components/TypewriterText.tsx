@@ -43,8 +43,10 @@ export function TypewriterText({
           setDisplayedText(currentPhrase.slice(0, displayedText.length - 1));
         }, deletingSpeed);
       } else {
-        setIsDeleting(false);
-        setPhraseIndex((prev) => prev + 1);
+        timer = setTimeout(() => {
+          setIsDeleting(false);
+          setPhraseIndex((prev) => prev + 1);
+        }, 0);
       }
     }
 

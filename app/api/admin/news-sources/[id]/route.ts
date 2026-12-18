@@ -1,4 +1,4 @@
-import { requireStaff, writeAuditLog } from "@/lib/api/auth";
+import { requireAdmin, writeAuditLog } from "@/lib/api/auth";
 import {
   fail,
   handleSupabaseError,
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: Request, { params }: Params) {
-  const auth = await requireStaff();
+  const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
@@ -96,7 +96,7 @@ export async function PATCH(req: Request, { params }: Params) {
 }
 
 export async function DELETE(req: Request, { params }: Params) {
-  const auth = await requireStaff();
+  const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
