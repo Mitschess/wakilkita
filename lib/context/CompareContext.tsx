@@ -11,6 +11,8 @@ interface CompareContextValue {
   toggleCandidate: (id: string) => void;
   isSelected: (id: string) => boolean;
   clearAll: () => void;
+  /** Ganti seluruh pilihan sekaligus (maks. 4). */
+  replaceAll: (ids: string[]) => void;
   selectedCandidates: Candidate[];
 }
 
@@ -44,6 +46,7 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearAll = useCallback(() => setSelectedIds([]), []);
+  const replaceAll = useCallback((ids: string[]) => setSelectedIds(Array.from(new Set(ids)).slice(0, 4)), []);
 
   const selectedCandidates = selectedIds
     .map((id) => mockCandidates.find((c) => c.id === id))
@@ -58,6 +61,7 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
         toggleCandidate,
         isSelected,
         clearAll,
+        replaceAll,
         selectedCandidates,
       }}
     >

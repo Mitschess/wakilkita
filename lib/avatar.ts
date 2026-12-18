@@ -2,8 +2,8 @@ export function createInitialAvatar(
   name: string,
   options?: { bg?: string; accent?: string },
 ) {
-  const bg = options?.bg ?? "#1B2A41";
-  const accent = options?.accent ?? "#2A9D8F";
+  const bg = options?.bg ?? "#232326";
+  const accent = options?.accent ?? "#5B3FE4";
   const initials = name
     .split(" ")
     .filter(Boolean)
@@ -17,7 +17,7 @@ export function createInitialAvatar(
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="${bg}"/>
-      <stop offset="100%" stop-color="#0D1522"/>
+      <stop offset="100%" stop-color="#0C0C0F"/>
     </linearGradient>
   </defs>
   <rect width="480" height="640" fill="url(#g)"/>

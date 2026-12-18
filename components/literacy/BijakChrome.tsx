@@ -9,7 +9,7 @@ const TINT = {
   navy: "bg-brand-50 border-brand-100",
   teal: "bg-gold-50 border-gold-100",
   paper: "bg-white border-line",
-  muted: "bg-[#EEF2F6] border-brand-200",
+  muted: "bg-surface-sunken border-brand-200",
 } as const;
 
 export function BijakShell({ children }: { children: React.ReactNode }) {
@@ -52,10 +52,10 @@ export function BijakLabel({
 }) {
   return (
     <span
-      className={`inline-block rounded-full px-3.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] ${
+      className={`inline-flex items-center rounded-full px-3 py-1 font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] ${
         variant === "dark"
-          ? "bg-brand-800 text-cream"
-          : "bg-sage/15 text-brand-800 ring-1 ring-sage/30"
+          ? "bg-brand-800 text-signal"
+          : "bg-gold-50 text-sage ring-1 ring-gold-200"
       }`}
     >
       {children}
@@ -82,23 +82,23 @@ export function BijakHero({
           <BlurText
             text={stackedTitle[0]}
             delay={30}
-            className="font-display text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-brand-800 leading-[0.95]"
+            className="font-display text-5xl sm:text-6xl lg:text-7xl font-medium tracking-tight text-ink leading-[0.98]"
           />
           <BlurText
             text={stackedTitle[1]}
             delay={50}
-            className="font-display text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight text-sage leading-[0.95]"
+            className="font-display text-5xl sm:text-6xl lg:text-7xl font-medium italic tracking-tight text-sage leading-[0.98]"
           />
         </div>
       ) : (
         <BlurText
           text={title}
           delay={35}
-          className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-brand-800 leading-[1.08]"
+          className="font-display text-[38px] sm:text-5xl lg:text-[54px] font-medium tracking-tight text-ink leading-[1.03]"
         />
       )}
       {description && (
-        <p className="text-sm sm:text-[15px] text-ink-soft leading-relaxed max-w-2xl">
+        <p className="text-[15px] sm:text-base text-ink-soft leading-relaxed max-w-2xl">
           {description}
         </p>
       )}
@@ -117,7 +117,7 @@ export function BijakCard({
 }) {
   return (
     <div
-      className={`rounded-[1.75rem] border shadow-[0_1px_0_rgba(27,42,65,0.04)] ${TINT[tint]} ${className}`}
+      className={`rounded-[1.75rem] border shadow-[0_1px_2px_rgba(18,19,23,0.04)] ${TINT[tint]} ${className}`}
     >
       {children}
     </div>
@@ -153,7 +153,7 @@ export function BijakFeatureCard({
           </div>
         )}
       </div>
-      <h3 className="mt-4 font-display text-xl sm:text-2xl font-bold text-brand-800 leading-snug">
+      <h3 className="mt-4 font-display text-xl sm:text-2xl font-medium text-brand-800 leading-snug">
         {title}
       </h3>
       <p className="mt-3 flex-1 text-sm text-ink-soft leading-relaxed">{description}</p>
@@ -194,7 +194,7 @@ export function BijakQuizBanner({
   return (
     <BijakCard tint="teal" className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
       <div>
-        <h3 className="font-display text-xl font-bold text-brand-800">{title}</h3>
+        <h3 className="font-display text-xl font-medium text-brand-800">{title}</h3>
         {description && (
           <p className="mt-2 text-sm text-ink-soft leading-relaxed max-w-xl">{description}</p>
         )}
@@ -232,7 +232,7 @@ export function BijakSection({
   return (
     <section className="space-y-5">
       <div className="space-y-3 max-w-3xl">
-        <h2 className="font-display text-2xl sm:text-3xl font-bold text-brand-800">{title}</h2>
+        <h2 className="font-display text-2xl sm:text-3xl font-medium text-brand-800">{title}</h2>
         <p className="text-sm text-ink-soft leading-relaxed">{description}</p>
       </div>
       {children}
@@ -259,7 +259,7 @@ export function BijakSubCard({
 
   const content = (
     <>
-      <h4 className={`font-display text-base font-bold leading-snug ${active ? "text-cream" : "text-brand-800"}`}>
+      <h4 className={`font-display text-base font-medium leading-snug ${active ? "text-cream" : "text-brand-800"}`}>
         {title}
       </h4>
       <p className={`mt-2 flex-1 text-xs leading-relaxed ${active ? "text-cream/75" : "text-ink-muted"}`}>
@@ -288,7 +288,7 @@ export function BijakSubCard({
 
 export function BijakStepBadge({ step }: { step: number }) {
   return (
-    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-800 font-display text-xl font-bold text-cream">
+    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-800 font-display text-xl font-medium text-cream">
       {step}
     </div>
   );
@@ -315,7 +315,7 @@ export function BijakChoiceCard({
 
   const inner = (
     <>
-      <h3 className={`font-display text-lg font-bold ${selected ? "text-cream" : "text-brand-800"}`}>
+      <h3 className={`font-display text-lg font-medium ${selected ? "text-cream" : "text-brand-800"}`}>
         {title}
       </h3>
       <p className={`mt-2 flex-1 text-sm leading-relaxed ${selected ? "text-cream/75" : "text-ink-soft"}`}>

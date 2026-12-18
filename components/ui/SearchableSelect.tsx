@@ -15,6 +15,9 @@ interface SearchableSelectProps {
   placeholder?: string;
   searchPlaceholder?: string;
   icon?: React.ReactNode;
+  /** Sembunyikan label visual (tetap terbaca pembaca layar). */
+  hideLabel?: boolean;
+  className?: string;
 }
 
 export function SearchableSelect({
@@ -25,6 +28,8 @@ export function SearchableSelect({
   placeholder = "Pilih opsi",
   searchPlaceholder = "Ketik untuk cari...",
   icon,
+  hideLabel,
+  className,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -55,17 +60,19 @@ export function SearchableSelect({
   }, [open]);
 
   useEffect(() => {
-    if (open) {
-      requestAnimationFrame(() => searchRef.current?.focus());
-    } else {
-      setQuery("");
-    }
+    if (open) requestAnimationFrame(() => searchRef.current?.focus());
   }, [open]);
 
   return (
-    <div ref={rootRef} className="relative">
-      <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted">
-        {icon}
+    <div ref={rootRef} className={`relative ${className ?? ""}`}>
+      <label
+        id={`${listId}-label`}
+        className={
+          hideLabel
+            ? "sr-only"
+            : "eyebrow mb-1.5 flex items-center gap-1.5 text-ink-muted"
+        }
+      >
         {label}
       </label>
 
@@ -74,16 +81,23 @@ export function SearchableSelect({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        onClick={() => setOpen((prev) => !prev)}
-        className={`flex w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2.5 text-left text-sm font-medium transition ${
+        aria-labelledby={`${listId}-label`}
+        onClick={() => {
+          if (open) setQuery("");
+          setOpen(!open);
+        }}
+        className={`flex h-12 w-full items-center justify-between gap-2 rounded-full border bg-white px-4 text-left text-[14px] font-medium transition ${
           open
-            ? "border-sage ring-2 ring-sage/20"
+            ? "border-sage ring-4 ring-sage/15"
             : value !== "all"
-              ? "border-sage/40 text-brand-800"
-              : "border-line text-ink-soft hover:border-sage/30"
+              ? "border-brand-800 text-ink"
+              : "border-line text-ink-soft hover:border-line-strong"
         }`}
       >
-        <span className="truncate">{selected?.label ?? placeholder}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          {icon && <span className="shrink-0 text-ink-muted">{icon}</span>}
+          <span className="truncate">{selected?.label ?? placeholder}</span>
+        </span>
         <svg
           className={`h-4 w-4 shrink-0 text-ink-muted transition-transform ${open ? "rotate-180" : ""}`}
           fill="none"
@@ -96,7 +110,7 @@ export function SearchableSelect({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 z-50 mt-1.5 rounded-xl border border-line bg-white shadow-lift animate-fade-in">
+        <div className="absolute left-0 z-50 mt-2 w-full min-w-[240px] overflow-hidden rounded-2xl border border-line bg-white shadow-lift animate-fade-in">
           <div className="border-b border-line p-2">
             <div className="relative">
               <svg
@@ -119,7 +133,7 @@ export function SearchableSelect({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
-                className="w-full rounded-lg border border-line bg-cream py-2 pl-9 pr-3 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-sage"
+                className="w-full rounded-xl border border-line bg-cream py-2.5 pl-9 pr-3 text-[13px] focus:border-sage focus:outline-none"
               />
             </div>
           </div>
@@ -127,7 +141,7 @@ export function SearchableSelect({
           <ul
             id={listId}
             role="listbox"
-            className="max-h-52 overflow-y-auto overflow-x-hidden rounded-b-xl p-1"
+            className="max-h-64 overflow-y-auto overflow-x-hidden p-1.5"
           >
             {filtered.length > 0 ? (
               filtered.map((opt) => {
@@ -139,11 +153,12 @@ export function SearchableSelect({
                       onClick={() => {
                         onChange(opt.value);
                         setOpen(false);
+                        setQuery("");
                       }}
-                      className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition ${
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] transition ${
                         isSelected
-                          ? "bg-brand-800 text-cream"
-                          : "text-ink-soft hover:bg-brand-50 hover:text-brand-800"
+                          ? "bg-gold-50 font-semibold text-sage"
+                          : "text-ink-soft hover:bg-surface-sunken hover:text-ink"
                       }`}
                     >
                       <span className="truncate">{opt.label}</span>
@@ -157,7 +172,7 @@ export function SearchableSelect({
                 );
               })
             ) : (
-              <li className="px-3 py-4 text-center text-xs text-ink-muted">
+              <li className="px-3 py-4 text-center text-[13px] text-ink-muted">
                 Tidak ditemukan
               </li>
             )}

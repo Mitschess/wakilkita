@@ -1,435 +1,237 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { ArrowRight, ArrowUpRight, BookOpen, Check, Copy, SearchX } from "lucide-react";
 import { mockArticles, mockGlossary } from "@/lib/data/articles";
+import { Card, Chip, Container, EmptyState, PageHeader, Pagination, SearchField, StatRow, buttonClass, cx } from "@/components/ui/kit";
 
-const GLOSSARY_PER_PAGE = 6;
+const PER_PAGE = 10;
 
 export default function LiteracyCenterPage() {
-  const [selectedCategory, setSelectedCategory] = useState("all");
-  const [glossaryQuery, setGlossaryQuery] = useState("");
-  const [selectedLetter, setSelectedLetter] = useState("all");
-  const [copiedTermId, setCopiedTermId] = useState<string | null>(null);
-  const [glossaryPage, setGlossaryPage] = useState(1);
+  const [category, setCategory] = useState("all");
+  const [query, setQuery] = useState("");
+  const [letter, setLetter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  const categories = Array.from(new Set(mockArticles.map((a) => a.category)));
+  const categories = useMemo(() => Array.from(new Set(mockArticles.map((a) => a.category))), []);
+  const letters = useMemo(
+    () => Array.from(new Set(mockGlossary.map((g) => g.term.charAt(0).toUpperCase()).filter((c) => /[A-Z]/.test(c)))).sort(),
+    [],
+  );
 
-  // Available initial letters from glossary terms
-  const alphabetIndex = useMemo(() => {
-    const letters = new Set<string>();
-    mockGlossary.forEach((item) => {
-      const firstChar = item.term.charAt(0).toUpperCase();
-      if (/[A-Z]/.test(firstChar)) {
-        letters.add(firstChar);
-      }
-    });
-    return Array.from(letters).sort();
-  }, []);
+  const articles = category === "all" ? mockArticles : mockArticles.filter((a) => a.category === category);
+  const [lead, ...rest] = articles;
 
-  const filteredArticles =
-    selectedCategory === "all"
-      ? mockArticles
-      : mockArticles.filter((a) => a.category === selectedCategory);
-
-  const filteredGlossary = useMemo(() => {
-    return mockGlossary.filter((item) => {
-      // Letter filter
-      if (selectedLetter !== "all") {
-        if (item.term.charAt(0).toUpperCase() !== selectedLetter) {
-          return false;
-        }
-      }
-
-      // Search query filter
-      if (glossaryQuery.trim()) {
-        const q = glossaryQuery.toLowerCase();
-        const matchesTerm = item.term.toLowerCase().includes(q);
-        const matchesDef = item.definition.toLowerCase().includes(q);
-        const matchesRelated = item.relatedTerms?.some((rt) =>
-          rt.toLowerCase().includes(q),
+  const glossary = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return [...mockGlossary]
+      .sort((a, b) => a.term.localeCompare(b.term, "id"))
+      .filter((g) => {
+        if (letter !== "all" && g.term.charAt(0).toUpperCase() !== letter) return false;
+        if (!q) return true;
+        return (
+          g.term.toLowerCase().includes(q) ||
+          g.definition.toLowerCase().includes(q) ||
+          (g.relatedTerms ?? []).some((t) => t.toLowerCase().includes(q))
         );
-        if (!matchesTerm && !matchesDef && !matchesRelated) return false;
-      }
+      });
+  }, [query, letter]);
 
-      return true;
-    });
-  }, [glossaryQuery, selectedLetter]);
+  const totalPages = Math.max(1, Math.ceil(glossary.length / PER_PAGE));
+  const current = Math.min(page, totalPages);
+  const visible = glossary.slice((current - 1) * PER_PAGE, current * PER_PAGE);
 
-  const glossaryTotalPages = Math.max(
-    1,
-    Math.ceil(filteredGlossary.length / GLOSSARY_PER_PAGE),
-  );
-
-  const paginatedGlossary = useMemo(() => {
-    const start = (glossaryPage - 1) * GLOSSARY_PER_PAGE;
-    return filteredGlossary.slice(start, start + GLOSSARY_PER_PAGE);
-  }, [filteredGlossary, glossaryPage]);
-
-  useEffect(() => {
-    setGlossaryPage(1);
-  }, [glossaryQuery, selectedLetter]);
-
-  useEffect(() => {
-    if (glossaryPage > glossaryTotalPages) {
-      setGlossaryPage(glossaryTotalPages);
-    }
-  }, [glossaryPage, glossaryTotalPages]);
-
-  const glossaryPageStart =
-    filteredGlossary.length === 0
-      ? 0
-      : (glossaryPage - 1) * GLOSSARY_PER_PAGE + 1;
-  const glossaryPageEnd = Math.min(
-    glossaryPage * GLOSSARY_PER_PAGE,
-    filteredGlossary.length,
-  );
-
-  const handleCopyDefinition = (id: string, term: string, def: string) => {
-    navigator.clipboard.writeText(`${term}: ${def}`);
-    setCopiedTermId(id);
-    setTimeout(() => setCopiedTermId(null), 2000);
+  const copy = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text).catch(() => {});
+    setCopied(id);
+    setTimeout(() => setCopied(null), 1800);
   };
 
   return (
-    <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-16">
-      {/* BREADCRUMB & HEADER */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-xs text-ink-muted">
-          <Link href="/" className="hover:underline">
-            Beranda
-          </Link>
-          <span>/</span>
-          <span className="font-semibold text-ink">Literasi Politik</span>
+    <div className="min-h-screen pb-20">
+      <PageHeader
+        crumbs={[{ label: "Beranda", href: "/" }, { label: "Literasi" }]}
+        eyebrow="Literasi politik"
+        title={
+          <>
+            Bacaan singkat, istilah yang <em className="text-sage">jelas</em>.
+          </>
+        }
+        description="Konsep tata negara, sistem pemilu, cara memeriksa informasi politik, dan glosarium istilah — netral dan mudah dipahami."
+        aside={
+          <StatRow
+            items={[
+              { label: "Artikel", value: mockArticles.length },
+              { label: "Istilah", value: mockGlossary.length },
+            ]}
+          />
+        }
+      >
+        <div className="flex flex-wrap gap-2">
+          <a href="#artikel" className={buttonClass.primary}>
+            <BookOpen className="h-4 w-4" /> Artikel
+          </a>
+          <a href="#glosarium" className={buttonClass.outline}>
+            Glosarium A–Z
+          </a>
         </div>
-        <h1 className="text-3xl sm:text-4xl font-black text-ink tracking-tight">
-          Pusat Literasi & Edukasi Demokrasi
-        </h1>
-        <p className="text-xs sm:text-sm text-ink-soft max-w-3xl leading-relaxed">
-          Pahami konsep tata negara, sistem pemilu, cara verifikasi informasi
-          politik, serta glosarium istilah-istilah politik secara mudah, netral,
-          dan kontekstual.
-        </p>
-      </div>
+      </PageHeader>
 
-      {/* SECTION 1: EDUCATIONAL ARTICLES */}
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-line pb-4">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-sage">
-              Panduan Pemilih
-            </span>
-            <h2 className="text-xl font-black text-ink">
-              Artikel Edukasi & Panduan Publik
-            </h2>
-          </div>
-
-          {/* Categories Filter */}
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={() => setSelectedCategory("all")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedCategory === "all"
-                  ? "bg-brand-800 text-white shadow-sm"
-                  : "bg-white text-ink-soft hover:bg-mist/50 border border-line"
-                }`}
-            >
-              Semua Topik
-            </button>
-            {categories.map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedCategory === cat
-                    ? "bg-brand-800 text-white shadow-sm"
-                    : "bg-white text-ink-soft hover:bg-mist/50 border border-line"
-                  }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Articles Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {filteredArticles.map((article) => (
-            <article
-              key={article.id}
-              className="p-6 bg-white rounded-3xl border border-line hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 flex flex-col justify-between"
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="px-2.5 py-0.5 rounded-md bg-brand-50 text-brand-800 font-bold border border-brand-100">
-                    {article.category}
-                  </span>
-                  <span className="text-ink-muted text-[11px] font-medium">
-                    {article.readTime} menit baca
-                  </span>
-                </div>
-                <h3 className="text-base font-extrabold text-ink hover:text-brand-700 transition-colors leading-snug">
-                  <Link href={`/literasi/${article.slug}`}>
-                    {article.title}
-                  </Link>
-                </h3>
-                <p className="text-xs text-ink-soft line-clamp-3 leading-relaxed">
-                  {article.excerpt}
-                </p>
-              </div>
-
-              <div className="pt-4 mt-5 border-t border-line flex items-center justify-between text-xs">
-                <span className="text-ink-muted text-[11px]">
-                  {article.publishedAt}
-                </span>
-                <Link
-                  href={`/literasi/${article.slug}`}
-                  className="font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1"
-                >
-                  <span>Baca</span>
-                  <span>→</span>
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-
-      {/* SECTION 2: POLITICAL GLOSSARY (REDESIGNED DICTIONARY) */}
-      <section className="space-y-6 pt-4 border-t border-line">
-        {/* GLOSSARY HEADER */}
-        <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-cream to-white border border-line shadow-sm space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div className="space-y-1">
-              <h2 className="text-2xl sm:text-3xl font-black text-ink">
-                Glosarium Demokrasi & Tata Negara
-              </h2>
-              <p className="text-xs sm:text-sm text-ink-soft max-w-2xl">
-                Cari dan pahami definisi istilah-istilah politik, pemilu, serta
-                lembaga negara secara transparan dan akurat.
-              </p>
-            </div>
-
-            {/* SEARCH INPUT BAR */}
-            <div className="w-full lg:w-80 relative">
-              <div className="relative">
-                <input
-                  type="text"
-                  value={glossaryQuery}
-                  onChange={(e) => setGlossaryQuery(e.target.value)}
-                  placeholder="Cari istilah (contoh: Dapil, APBD, KPU)..."
-                  className="w-full pl-10 pr-9 py-3 rounded-2xl bg-white border border-line text-ink placeholder:text-ink-muted text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sage shadow-sm"
-                />
-                <svg
-                  className="w-4 h-4 text-ink-muted absolute left-3.5 top-3.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
-                </svg>
-                {glossaryQuery && (
-                  <button
-                    onClick={() => setGlossaryQuery("")}
-                    className="absolute right-3 top-3 text-ink-muted hover:text-ink text-xs font-bold"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* ALPHABETICAL INDEX BAR (A - Z) */}
-          <div className="space-y-2 pt-2 border-t border-line/60">
-            <div className="flex items-center justify-between text-xs text-ink-muted font-medium">
-              <span>Indeks Abjad:</span>
-              <span>
-                {filteredGlossary.length > 0 ? (
-                  <>
-                    Menampilkan{" "}
-                    <strong>{glossaryPageStart}–{glossaryPageEnd}</strong> dari{" "}
-                    <strong>{filteredGlossary.length}</strong> istilah
-                  </>
-                ) : (
-                  <>
-                    Menampilkan <strong>0</strong> istilah
-                  </>
-                )}
-              </span>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <button
-                onClick={() => setSelectedLetter("all")}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${selectedLetter === "all"
-                    ? "bg-brand-800 text-white shadow-sm"
-                    : "bg-white text-ink-soft hover:bg-mist/40 border border-line"
-                  }`}
-              >
-                Semua Abjad
-              </button>
-              {alphabetIndex.map((letter) => (
-                <button
-                  key={letter}
-                  onClick={() => setSelectedLetter(letter)}
-                  className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${selectedLetter === letter
-                      ? "bg-brand-800 text-white shadow-sm"
-                      : "bg-white text-ink-soft hover:bg-mist/40 border border-line"
-                    }`}
-                >
-                  {letter}
-                </button>
+      {/* ================================ ARTIKEL */}
+      <section id="artikel" className="scroll-mt-24 py-12">
+        <Container className="space-y-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <h2 className="font-display text-[30px] font-medium tracking-tight text-ink">Artikel &amp; panduan</h2>
+            <div className="flex flex-wrap gap-2">
+              <Chip active={category === "all"} onClick={() => setCategory("all")}>
+                Semua
+              </Chip>
+              {categories.map((c) => (
+                <Chip key={c} active={category === c} onClick={() => setCategory(c)}>
+                  {c}
+                </Chip>
               ))}
             </div>
           </div>
-        </div>
 
-        {/* DICTIONARY CARDS GRID */}
-        {filteredGlossary.length > 0 ? (
-          <div className="space-y-8">
-            <div
-              id="glosarium-grid"
-              className="grid grid-cols-1 md:grid-cols-2 gap-5"
-            >
-              {paginatedGlossary.map((item) => (
-              <div
-                key={item.id}
-                className="p-6 rounded-3xl bg-white border border-line shadow-sm hover:shadow-md transition-all duration-200 space-y-3 flex flex-col justify-between relative group"
+          <div className="grid gap-4 lg:grid-cols-2">
+            {lead && (
+              <Link
+                href={`/literasi/${lead.slug}`}
+                className="group relative flex min-h-[300px] flex-col justify-end overflow-hidden rounded-[24px] bg-brand-800 p-7 text-cream sm:p-9 lg:row-span-2"
               >
-                <div className="space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-2xl bg-brand-50 border border-brand-100 flex items-center justify-center font-black text-brand-800 text-sm shrink-0">
-                        {item.term.charAt(0).toUpperCase()}
-                      </div>
-                      <h3 className="text-lg font-black text-ink group-hover:text-brand-800 transition-colors">
-                        {item.term}
-                      </h3>
-                    </div>
-
-                    {/* Copy button */}
-                    <button
-                      onClick={() =>
-                        handleCopyDefinition(item.id, item.term, item.definition)
-                      }
-                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-ink-muted hover:text-brand-800 bg-cream hover:bg-mist/60 border border-line transition-colors shrink-0"
-                      title="Salin definisi ke clipboard"
-                    >
-                      {copiedTermId === item.id ? "✓ Tersalin" : "Salin"}
-                    </button>
-                  </div>
-
-                  {/* Definition text */}
-                  <p className="text-xs text-ink-soft leading-relaxed pt-1">
-                    {item.definition}
-                  </p>
-                </div>
-
-                {/* Related Terms tags */}
-                {item.relatedTerms && item.relatedTerms.length > 0 && (
-                  <div className="pt-3 border-t border-line/60 flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[10px] font-bold text-ink-muted uppercase">
-                      Terkait:
-                    </span>
-                    {item.relatedTerms.map((rt) => (
-                      <button
-                        key={rt}
-                        onClick={() => setGlossaryQuery(rt)}
-                        className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-mist/40 hover:bg-mist text-ink hover:text-brand-800 border border-line/60 transition-colors"
-                      >
-                        #{rt}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            </div>
-
-            {glossaryTotalPages > 1 && (
-              <div className="flex justify-center">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGlossaryPage((p) => Math.max(1, p - 1));
-                      document.getElementById("glosarium-grid")?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
-                    }}
-                    disabled={glossaryPage === 1}
-                    className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-2.5 text-xs font-bold text-brand-800 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    ← Sebelumnya
-                  </button>
-
-                  {glossaryTotalPages <= 7 &&
-                    Array.from({ length: glossaryTotalPages }, (_, i) => i + 1).map(
-                      (page) => (
-                        <button
-                          key={page}
-                          type="button"
-                          onClick={() => {
-                            setGlossaryPage(page);
-                            document.getElementById("glosarium-grid")?.scrollIntoView({
-                              behavior: "smooth",
-                              block: "start",
-                            });
-                          }}
-                          className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition ${
-                            glossaryPage === page
-                              ? "bg-brand-800 text-cream"
-                              : "border border-line bg-white text-ink-muted hover:border-sage hover:text-brand-800"
-                          }`}
-                        >
-                          {page}
-                        </button>
-                      ),
-                    )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGlossaryPage((p) => Math.min(glossaryTotalPages, p + 1));
-                      document.getElementById("glosarium-grid")?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                      });
-                    }}
-                    disabled={glossaryPage === glossaryTotalPages}
-                    className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-5 py-2.5 text-xs font-bold text-cream transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    Selanjutnya →
-                  </button>
-                </div>
-              </div>
+                <div aria-hidden className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-sage/50 blur-3xl" />
+                <div aria-hidden className="absolute inset-0 bg-grid opacity-[0.07] invert" />
+                <span className="relative w-fit rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold text-signal">{lead.category}</span>
+                <h3 className="relative mt-4 font-display text-[30px] font-medium leading-[1.08] tracking-tight sm:text-[38px]">{lead.title}</h3>
+                <p className="relative mt-3 line-clamp-3 max-w-lg text-[14.5px] leading-relaxed text-brand-300">{lead.excerpt}</p>
+                <span className="relative mt-6 inline-flex items-center gap-2 text-[13.5px] font-semibold">
+                  Baca · {lead.readTime} menit <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </span>
+              </Link>
             )}
+            {rest.map((a) => (
+              <Link
+                key={a.id}
+                href={`/literasi/${a.slug}`}
+                className="group flex flex-col rounded-[24px] border border-line bg-white p-6 transition-colors hover:border-line-strong"
+              >
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold text-sage">{a.category}</span>
+                  <span className="text-ink-muted">{a.readTime} menit</span>
+                </div>
+                <h3 className="mt-3 font-display text-[21px] font-medium leading-snug tracking-tight text-ink group-hover:text-sage">{a.title}</h3>
+                <p className="mt-2 line-clamp-2 text-[13.5px] leading-relaxed text-ink-soft">{a.excerpt}</p>
+                <span className="mt-auto flex items-center justify-end pt-4 text-ink-muted">
+                  <ArrowUpRight className="h-4 w-4 group-hover:text-sage" />
+                </span>
+              </Link>
+            ))}
           </div>
-        ) : (
-          <div className="p-12 text-center bg-white rounded-3xl border border-line space-y-3">
-            <div className="text-4xl">📖</div>
-            <h3 className="text-base font-bold text-ink">
-              Istilah Tidak Ditemukan
-            </h3>
-            <p className="text-xs text-ink-muted max-w-md mx-auto">
-              Tidak ada istilah politik yang cocok dengan pencarian &quot;
-              {glossaryQuery}&quot; atau abjad &quot;{selectedLetter}&quot;.
-            </p>
-            <button
-              onClick={() => {
-                setGlossaryQuery("");
-                setSelectedLetter("all");
+        </Container>
+      </section>
+
+      {/* ================================ GLOSARIUM */}
+      <section id="glosarium" className="scroll-mt-24 border-t border-line bg-white py-12">
+        <Container className="space-y-6">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div>
+              <h2 className="font-display text-[30px] font-medium tracking-tight text-ink">Glosarium</h2>
+              <p className="mt-1 text-[14px] text-ink-muted">Istilah pemilu, lembaga negara, dan tata kelola pemerintahan.</p>
+            </div>
+            <SearchField
+              value={query}
+              onChange={(q) => {
+                setQuery(q);
+                setPage(1);
               }}
-              className="px-4 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold hover:bg-brand-700"
-            >
-              Reset Filter Abjad & Pencarian
-            </button>
+              placeholder="Cari istilah, mis. dapil, APBD, KPU"
+              className="w-full lg:w-[360px]"
+            />
           </div>
-        )}
+
+          <div className="flex flex-wrap gap-1">
+            {["all", ...letters].map((l) => (
+              <button
+                key={l}
+                type="button"
+                onClick={() => {
+                  setLetter(l);
+                  setPage(1);
+                }}
+                aria-pressed={letter === l}
+                className={cx(
+                  "h-9 min-w-9 rounded-full px-3 font-mono text-[12.5px] transition-colors",
+                  letter === l ? "bg-brand-800 text-cream" : "text-ink-soft hover:bg-surface-sunken hover:text-ink",
+                )}
+              >
+                {l === "all" ? "Semua" : l}
+              </button>
+            ))}
+          </div>
+
+          {visible.length > 0 ? (
+            <>
+              <dl className="grid gap-3 md:grid-cols-2">
+                {visible.map((g) => (
+                  <Card key={g.id} className="group flex flex-col bg-cream/40 p-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="font-display text-[21px] font-medium leading-tight text-ink">{g.term}</dt>
+                      <button
+                        type="button"
+                        onClick={() => copy(g.id, `${g.term}: ${g.definition}`)}
+                        aria-label={`Salin definisi ${g.term}`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-white hover:text-ink"
+                      >
+                        {copied === g.id ? <Check className="h-4 w-4 text-verified" /> : <Copy className="h-4 w-4" />}
+                      </button>
+                    </div>
+                    <dd className="mt-2 text-[14px] leading-relaxed text-ink-soft">{g.definition}</dd>
+                    {g.relatedTerms && g.relatedTerms.length > 0 && (
+                      <dd className="mt-auto flex flex-wrap gap-1.5 pt-4">
+                        {g.relatedTerms.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => {
+                              setQuery(t);
+                              setLetter("all");
+                              setPage(1);
+                            }}
+                            className="rounded-full border border-line bg-white px-2.5 py-0.5 text-[12px] text-ink-soft transition-colors hover:border-ink hover:text-ink"
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </dd>
+                    )}
+                  </Card>
+                ))}
+              </dl>
+              <Pagination page={current} totalPages={totalPages} onChange={setPage} />
+            </>
+          ) : (
+            <EmptyState
+              icon={<SearchX className="h-5 w-5" />}
+              title="Istilah tidak ditemukan"
+              description="Coba kata lain atau tampilkan semua abjad."
+              action={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setLetter("all");
+                  }}
+                  className={buttonClass.outline}
+                >
+                  Tampilkan semua
+                </button>
+              }
+            />
+          )}
+        </Container>
       </section>
     </div>
   );

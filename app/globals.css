@@ -1,73 +1,75 @@
 @import "tailwindcss";
 
 /* ============================================================
-   POLITRACK Design System — Institutional Ink
-   Navy #1B2A41 · Paper #F4F6F8 · Teal #2A9D8F
+   POLITRACK Design System — "Tinta"
+   Kertas hangat · tinta hitam · ungu tinta pemilu sebagai aksen.
+   Aksen sengaja tidak memakai warna partai mana pun (netral).
    ============================================================ */
 
 @theme inline {
-  /* Semantic aliases (keep class names stable across theme swap) */
-  --color-sage: #2A9D8F;   /* teal — primary accent */
-  --color-mist: #D5DCE6;   /* cool paper mist */
-  --color-cream: #F4F6F8;  /* institutional paper */
-  --color-gold: #2A9D8F;   /* CTA accent = teal */
+  /* Semantic aliases (nama kelas lama tetap dipakai di seluruh halaman) */
+  --color-sage: #5B3FE4;   /* ungu tinta pemilu — aksen utama */
+  --color-mist: #ECEAE3;   /* kertas redup */
+  --color-cream: #F6F5F0;  /* kertas */
+  --color-gold: #5B3FE4;   /* CTA = aksen */
+  --color-signal: #C9F26B; /* sorotan kecil di permukaan gelap */
 
-  /* Brand = institutional navy */
-  --color-brand-50: #F4F6F8;
-  --color-brand-100: #E8EDF3;
-  --color-brand-200: #D0D8E4;
-  --color-brand-300: #A8B5C8;
-  --color-brand-400: #6B7C96;
-  --color-brand-500: #3D516C;
-  --color-brand-600: #2A3D56;
-  --color-brand-700: #1B2A41;
-  --color-brand-800: #142033;
-  --color-brand-900: #0D1522;
+  /* Brand = skala tinta (netral hangat) */
+  --color-brand-50: #F6F5F0;
+  --color-brand-100: #EDEBE5;
+  --color-brand-200: #DAD8D0;
+  --color-brand-300: #B7B4AB;
+  --color-brand-400: #8B8981;
+  --color-brand-500: #5F5D57;
+  --color-brand-600: #3B3A37;
+  --color-brand-700: #232326;
+  --color-brand-800: #17171A;
+  --color-brand-900: #0C0C0F;
 
-  /* Accent scale = teal */
-  --color-gold-50: #E8F7F5;
-  --color-gold-100: #D1EFEC;
-  --color-gold-200: #A3DFD8;
-  --color-gold-300: #2A9D8F;
-  --color-gold-400: #238F82;
-  --color-gold-500: #1C7A6F;
-  --color-gold-600: #156057;
+  /* Skala aksen ungu */
+  --color-gold-50: #F2EFFE;
+  --color-gold-100: #E4DEFD;
+  --color-gold-200: #C8BCFA;
+  --color-gold-300: #5B3FE4;
+  --color-gold-400: #4B30CC;
+  --color-gold-500: #3D26A8;
+  --color-gold-600: #2E1C82;
 
   /* Surfaces & ink */
-  --color-ink: #1B2A41;
-  --color-ink-soft: #3D516C;
-  --color-ink-muted: #6B7C96;
-  --color-surface: #F4F6F8;
+  --color-ink: #121317;
+  --color-ink-soft: #3C3E46;
+  --color-ink-muted: #6C6E77;
+  --color-surface: #F6F5F0;
   --color-surface-raised: #FFFFFF;
-  --color-surface-sunken: #E8EDF3;
-  --color-line: #D0D8E4;
-  --color-line-strong: #A8B5C8;
+  --color-surface-sunken: #F0EEE8;
+  --color-line: #E4E1D9;
+  --color-line-strong: #CBC7BC;
 
   /* Status */
-  --color-verified: #2A9D8F;
-  --color-partial: #C4A35A;
-  --color-needs-review: #C4844A;
-  --color-unverified: #6B7C96;
-  --color-rejected: #C45C4A;
+  --color-verified: #1E9E6A;
+  --color-partial: #C7962A;
+  --color-needs-review: #D9822B;
+  --color-unverified: #8B8981;
+  --color-rejected: #D2493B;
 
-  --color-realized: #2A9D8F;
-  --color-in-progress: #3D7EA6;
-  --color-not-started: #A8B5C8;
-  --color-not-realized: #C45C4A;
+  --color-realized: #1E9E6A;
+  --color-in-progress: #3D6BE0;
+  --color-not-started: #B7B4AB;
+  --color-not-realized: #D2493B;
 
   /* Typography */
-  --font-sans: var(--font-source-sans), "Source Sans 3", system-ui, sans-serif;
-  --font-display: var(--font-source-serif), "Source Serif 4", Georgia, serif;
+  --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
+  --font-display: var(--font-fraunces), "Fraunces", Georgia, serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
   /* Motion & depth */
-  --shadow-soft: 0 1px 3px rgba(27, 42, 65, 0.05), 0 8px 24px rgba(27, 42, 65, 0.06);
-  --shadow-lift: 0 6px 24px rgba(27, 42, 65, 0.12), 0 2px 6px rgba(27, 42, 65, 0.06);
-  --shadow-gold: 0 8px 24px rgba(42, 157, 143, 0.28);
+  --shadow-soft: 0 1px 2px rgba(18, 19, 23, 0.04), 0 8px 24px -12px rgba(18, 19, 23, 0.12);
+  --shadow-lift: 0 2px 4px rgba(18, 19, 23, 0.05), 0 24px 48px -20px rgba(18, 19, 23, 0.25);
+  --shadow-gold: 0 10px 30px -10px rgba(91, 63, 228, 0.55);
 
   --color-background: var(--color-cream);
   --color-foreground: var(--color-ink);
-  --color-primary: var(--color-brand-700);
+  --color-primary: var(--color-brand-800);
   --color-accent: var(--color-sage);
 }
 
@@ -80,30 +82,44 @@ body {
   background: var(--color-cream);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-sage) 28%, transparent);
+  background: color-mix(in srgb, var(--color-sage) 22%, transparent);
   color: var(--color-ink);
 }
 
 /* ---- Atmosphere ---- */
 .bg-atmosphere {
   background:
-    radial-gradient(ellipse 70% 55% at 12% 8%, color-mix(in srgb, var(--color-sage) 14%, transparent), transparent 55%),
-    radial-gradient(ellipse 60% 45% at 88% 12%, color-mix(in srgb, var(--color-brand-300) 35%, transparent), transparent 50%),
-    radial-gradient(ellipse 55% 40% at 60% 95%, color-mix(in srgb, var(--color-brand-700) 8%, transparent), transparent 55%),
-    linear-gradient(165deg, #F7F9FB 0%, var(--color-cream) 45%, #EEF2F6 100%);
+    radial-gradient(ellipse 60% 50% at 15% 0%, color-mix(in srgb, var(--color-sage) 10%, transparent), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 90% 10%, color-mix(in srgb, #F2C14E 10%, transparent), transparent 55%),
+    var(--color-cream);
+}
+
+/* Permukaan gelap berpendar ungu — hero, panel asisten, footer */
+.bg-ink-glow {
+  background:
+    radial-gradient(ellipse 55% 60% at 80% 0%, rgba(91, 63, 228, 0.42), transparent 60%),
+    radial-gradient(ellipse 45% 50% at 0% 100%, rgba(91, 63, 228, 0.22), transparent 60%),
+    radial-gradient(ellipse 30% 30% at 55% 55%, rgba(201, 242, 107, 0.06), transparent 70%),
+    var(--color-brand-900);
 }
 
 .bg-mesh {
   background-image:
-    linear-gradient(color-mix(in srgb, var(--color-brand-700) 6%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--color-brand-700) 6%, transparent) 1px, transparent 1px);
-  background-size: 44px 44px;
+    linear-gradient(color-mix(in srgb, var(--color-ink) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-ink) 6%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
   mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 20%, transparent 75%);
+}
+
+.bg-dots {
+  background-image: radial-gradient(color-mix(in srgb, currentColor 18%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
 }
 
 .bg-noise {
@@ -114,21 +130,35 @@ body {
   pointer-events: none;
   position: absolute;
   inset: 0;
-  opacity: 0.03;
+  opacity: 0.05;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: multiply;
+  mix-blend-mode: overlay;
 }
 
 /* ---- Type ---- */
 .font-display {
   font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.02em;
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .gradient-text {
-  background: linear-gradient(120deg, var(--color-brand-700) 0%, var(--color-brand-500) 40%, var(--color-sage) 100%);
+  background: linear-gradient(110deg, var(--color-ink) 0%, var(--color-sage) 55%, #8F7BFF 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+.ink-underline {
+  background-image: linear-gradient(transparent 62%, color-mix(in srgb, var(--color-sage) 22%, transparent) 62%);
 }
 
 /* ---- Interactive primitives ---- */
@@ -138,9 +168,9 @@ body {
   justify-content: center;
   gap: 0.5rem;
   padding: 0.85rem 1.35rem;
-  border-radius: 0.5rem;
-  background: var(--color-brand-700);
-  color: #F4F6F8;
+  border-radius: 999px;
+  background: var(--color-brand-800);
+  color: var(--color-cream);
   font-weight: 600;
   font-size: 0.875rem;
   letter-spacing: 0.01em;
@@ -148,7 +178,7 @@ body {
   box-shadow: var(--shadow-soft);
 }
 .btn-primary:hover {
-  background: var(--color-brand-600);
+  background: var(--color-brand-700);
   transform: translateY(-2px);
   box-shadow: var(--shadow-lift);
 }
@@ -162,7 +192,7 @@ body {
   justify-content: center;
   gap: 0.5rem;
   padding: 0.85rem 1.35rem;
-  border-radius: 0.5rem;
+  border-radius: 999px;
   background: var(--color-sage);
   color: #ffffff;
   font-weight: 700;
@@ -181,8 +211,8 @@ body {
   justify-content: center;
   gap: 0.5rem;
   padding: 0.85rem 1.25rem;
-  border-radius: 0.5rem;
-  border: 1.5px solid var(--color-line-strong);
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
   color: var(--color-ink);
   font-weight: 600;
   font-size: 0.875rem;
@@ -199,7 +229,7 @@ body {
 .surface-panel {
   background: #ffffff;
   border: 1px solid var(--color-line);
-  border-radius: 0.875rem;
+  border-radius: 1.25rem;
   box-shadow: var(--shadow-soft);
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease, border-color 0.25s ease;
 }
@@ -228,7 +258,7 @@ body {
   inset: 0;
   background: radial-gradient(
     420px circle at var(--mx, 50%) var(--my, 50%),
-    color-mix(in srgb, var(--color-sage) 14%, transparent),
+    color-mix(in srgb, var(--color-sage) 10%, transparent),
     transparent 55%
   );
   opacity: 0;
@@ -359,4 +389,188 @@ body {
 
 :focus-visible {
   outline: none;
+}
+
+/* ---- Tinta: komponen & animasi tambahan ---- */
+.card {
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-line);
+  border-radius: 1.25rem;
+  box-shadow: var(--shadow-soft);
+}
+
+.card-hover {
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease, border-color 0.3s ease;
+}
+.card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+  border-color: var(--color-line-strong);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-raised);
+  padding: 0.3rem 0.75rem;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+}
+
+/* Border berkilau berputar (ala React Bits "StarBorder") */
+@property --angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+.glow-border {
+  position: relative;
+  isolation: isolate;
+}
+.glow-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--angle), transparent 0 70%, var(--color-sage) 82%, var(--color-signal) 90%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spin-angle 5s linear infinite;
+  z-index: -1;
+}
+@keyframes spin-angle {
+  to { --angle: 360deg; }
+}
+
+/* Aurora lembut untuk permukaan gelap */
+.aurora {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(40% 35% at 30% 30%, rgba(91, 63, 228, 0.55), transparent 70%),
+    radial-gradient(35% 30% at 70% 60%, rgba(143, 123, 255, 0.35), transparent 70%),
+    radial-gradient(25% 25% at 50% 80%, rgba(201, 242, 107, 0.12), transparent 70%);
+  filter: blur(40px);
+  animation: aurora 18s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes aurora {
+  0%   { transform: translate3d(-4%, -2%, 0) rotate(0deg) scale(1); }
+  50%  { transform: translate3d(4%, 3%, 0) rotate(8deg) scale(1.08); }
+  100% { transform: translate3d(-2%, 4%, 0) rotate(-6deg) scale(1.02); }
+}
+
+@keyframes caret {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+.animate-caret {
+  animation: caret 1s steps(1) infinite;
+}
+
+@keyframes bounce-dot {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+  40% { transform: translateY(-4px); opacity: 1; }
+}
+.typing-dot {
+  animation: bounce-dot 1.2s ease-in-out infinite;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora,
+  .glow-border::before,
+  .marquee-track,
+  .animate-float,
+  .animate-drift {
+    animation: none;
+  }
+}
+
+/* ---- Tinta v2: kerangka halaman ---- */
+.bg-grid {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--color-ink) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-ink) 7%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Marquee vertikal untuk "dinding wajah" di beranda */
+@keyframes marquee-y {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-50%); }
+}
+.marquee-y {
+  animation: marquee-y 48s linear infinite;
+}
+.marquee-y-reverse {
+  animation: marquee-y 56s linear infinite reverse;
+}
+.marquee-pause:hover .marquee-y,
+.marquee-pause:hover .marquee-y-reverse,
+.marquee-pause:hover .marquee-track {
+  animation-play-state: paused;
+}
+.fade-y {
+  mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+}
+.fade-x {
+  mask-image: linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+}
+
+/* Tipografi artikel */
+.prose-politrack h2 {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+  color: var(--color-ink);
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+.prose-politrack h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--color-ink);
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+}
+.prose-politrack p,
+.prose-politrack li {
+  font-size: 1.0625rem;
+  line-height: 1.8;
+  color: var(--color-ink-soft);
+}
+.prose-politrack p + p { margin-top: 1rem; }
+.prose-politrack ul,
+.prose-politrack ol {
+  margin: 1rem 0;
+  padding-left: 1.25rem;
+}
+.prose-politrack ul { list-style: disc; }
+.prose-politrack ol { list-style: decimal; }
+.prose-politrack li { margin: 0.35rem 0; }
+.prose-politrack li::marker { color: var(--color-sage); }
+.prose-politrack strong { color: var(--color-ink); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-y,
+  .marquee-y-reverse {
+    animation: none;
+  }
 }

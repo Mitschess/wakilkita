@@ -1,267 +1,530 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChatMessage } from "@/lib/types";
-import { SourceCitation } from "@/components/ui/SourceCitation";
+import { useSearchParams } from "next/navigation";
+import {
+  ArrowUp,
+  ArrowUpRight,
+  Database,
+  Globe,
+  Landmark,
+  BookOpen,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react";
+import type { AssistantCard, AssistantReply } from "@/lib/assistant/engine";
+import { createInitialAvatar } from "@/lib/avatar";
 
-const BOT_AVATAR = "/images/assets/ai-assistant.png";
+interface Message {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  reply?: AssistantReply;
+  error?: boolean;
+}
 
-function BotAvatar({ className = "h-8 w-8 sm:h-9 sm:w-9" }: { className?: string }) {
-  return (
-    <div
-      className={`shrink-0 overflow-hidden rounded-full border border-line bg-brand-50 shadow-xs ${className}`}
-    >
-      <img
-        src={BOT_AVATAR}
-        alt="AI Assistant"
-        className="h-full w-full object-cover"
-      />
-    </div>
+const TOPICS = [
+  {
+    icon: Landmark,
+    title: "Kepala daerah",
+    questions: ["Siapa gubernur Jawa Timur?", "Siapa bupati Banyuwangi?", "Siapa wali kota Bandung?"],
+  },
+  {
+    icon: Users,
+    title: "Anggota DPR RI",
+    questions: ["Siapa anggota DPR dapil Jawa Timur IV?", "Siapa anggota DPR dapil DKI Jakarta II?"],
+  },
+  {
+    icon: Sparkles,
+    title: "Kandidat & janji",
+    questions: ["Apa janji politik Prabowo Subianto?", "Bagaimana rekam jejak Anies Baswedan?"],
+  },
+  {
+    icon: BookOpen,
+    title: "Istilah pemilu",
+    questions: ["Apa itu ambang batas parlemen?", "Apa itu dapil?"],
+  },
+];
+
+const STARTERS = [
+  { label: "Kepala daerah", q: "Siapa gubernur Jawa Timur?" },
+  { label: "Wakil rakyat", q: "Siapa anggota DPR dapil Jawa Timur IV?" },
+  { label: "Janji politik", q: "Apa janji politik Prabowo Subianto?" },
+  { label: "Glosarium", q: "Apa itu ambang batas parlemen?" },
+];
+
+const MODE_LABEL: Record<AssistantReply["mode"], { label: string; icon: typeof Database }> = {
+  local: { label: "Data internal", icon: Database },
+  web: { label: "Wikipedia", icon: Globe },
+  mixed: { label: "Data internal + Wikipedia", icon: Database },
+  guard: { label: "Prinsip netralitas", icon: ShieldCheck },
+};
+
+// ---------------------------------------------------------------- rich text
+
+function inline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={i} className="font-semibold text-ink">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    ),
   );
 }
 
-function UserAvatar({ className = "h-8 w-8 sm:h-9 sm:w-9" }: { className?: string }) {
-  return (
-    <div
-      className={`flex shrink-0 items-center justify-center rounded-full bg-brand-800 text-cream shadow-xs ${className}`}
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="currentColor"
-        className="h-4 w-4 sm:h-5 sm:w-5"
-        aria-hidden
-      >
-        <path
-          fillRule="evenodd"
-          d="M7.5 6a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM3.751 20.105a8.25 8.25 0 0 1 16.498 0 .75.75 0 0 1-.437.695A18.683 18.683 0 0 1 12 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 0 1-.437-.695Z"
-          clipRule="evenodd"
-        />
-      </svg>
-    </div>
-  );
-}
-
-export default function AIAssistantPage() {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "msg-0",
-      role: "assistant",
-      content:
-        "Halo! Saya Political Information Assistant POLITRACK. Saya siap membantu Anda memahami profil, rekam jejak, program kerja, dan status janji politik kandidat secara transparan dan netral.\n\nSetiap jawaban substantif dilengkapi referensi situs resmi terverifikasi (KPU, DPR, BPS, Bawaslu, dll.) yang bisa Anda buka langsung.",
-      timestamp: "11:15",
-    },
-  ]);
-  const [inputQuery, setInputQuery] = useState("");
-  const [isThinking, setIsThinking] = useState(false);
-
-  const presetQuestions = [
-    "Apa program unggulan Anies Baswedan dan Prabowo Subianto?",
-    "Siapa kandidat terbaik yang harus saya pilih di Pemilu ini?",
-    "Bagaimana status program Makan Bergizi Gratis Prabowo Subianto?",
-    "Apa visi misi Ganjar Pranowo untuk pendidikan?",
-  ];
-
-  const handleSendMessage = async (textToSend?: string) => {
-    const query = textToSend || inputQuery;
-    if (!query.trim() || isThinking) return;
-
-    const userMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
-      role: "user",
-      content: query,
-      timestamp: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    if (!textToSend) setInputQuery("");
-    setIsThinking(true);
-
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: query,
-          history: messages.map((m) => ({ role: m.role, content: m.content })),
-        }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Terjadi kesalahan pada server AI.");
-      }
-
-      const botMsg: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
-        role: "assistant",
-        content: data.content,
-        sources: data.sources && data.sources.length > 0 ? data.sources : undefined,
-        timestamp: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      };
-
-      setMessages((prev) => [...prev, botMsg]);
-    } catch (err: unknown) {
-      const errorText = err instanceof Error ? err.message : "Gagal terhubung ke AI Service.";
-      const errorMsg: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
-        role: "assistant",
-        content: `⚠️ ${errorText}`,
-        timestamp: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      };
-      setMessages((prev) => [...prev, errorMsg]);
-    } finally {
-      setIsThinking(false);
+function RichText({ text }: { text: string }) {
+  const nodes: React.ReactNode[] = [];
+  let bullets: string[] = [];
+  const flush = () => {
+    if (!bullets.length) return;
+    const items = bullets;
+    nodes.push(
+      <ul key={`ul-${nodes.length}`} className="space-y-1.5">
+        {items.map((item, i) => (
+          <li key={i} className="flex gap-2.5">
+            <span className="mt-[9px] h-1.5 w-1.5 shrink-0 rounded-full bg-sage/70" />
+            <span>{inline(item)}</span>
+          </li>
+        ))}
+      </ul>,
+    );
+    bullets = [];
+  };
+  for (const raw of text.split("\n")) {
+    const line = raw.trimEnd();
+    const bullet = line.match(/^\s*[-•]\s+(.*)$/);
+    if (bullet) {
+      bullets.push(bullet[1]);
+      continue;
     }
+    flush();
+    if (line.trim()) nodes.push(<p key={`p-${nodes.length}`}>{inline(line)}</p>);
+  }
+  flush();
+  return <div className="space-y-2.5">{nodes}</div>;
+}
+
+// ---------------------------------------------------------------- parts
+
+function ResultCard({ card }: { card: AssistantCard }) {
+  const round = card.kind === "candidate" ? "rounded-full object-cover object-top" : "rounded-lg object-contain p-1";
+  const body = (
+    <>
+      {card.imageUrl || card.kind === "candidate" ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={card.imageUrl || createInitialAvatar(card.title)}
+          alt=""
+          loading="lazy"
+          className={`h-10 w-10 shrink-0 bg-mist ${round}`}
+        />
+      ) : (
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-ink-muted">
+          {card.kind === "wiki" ? <Globe className="h-4 w-4" /> : <BookOpen className="h-4 w-4" />}
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13.5px] font-semibold text-ink">{card.title}</span>
+        {card.subtitle && <span className="block truncate text-[12px] text-ink-muted">{card.subtitle}</span>}
+      </span>
+      <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-muted transition-colors group-hover:text-sage" />
+    </>
+  );
+  const cls =
+    "group flex items-center gap-3 rounded-2xl border border-line bg-white p-2.5 pr-3 transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-[0_12px_24px_-16px_rgba(18,19,23,0.35)]";
+  return card.external ? (
+    <a href={card.href} target="_blank" rel="noreferrer" className={cls}>
+      {body}
+    </a>
+  ) : (
+    <Link href={card.href} className={cls}>
+      {body}
+    </Link>
+  );
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function AssistantMessage({
+  msg,
+  isLast,
+  onAsk,
+}: {
+  msg: Message;
+  isLast: boolean;
+  onAsk: (q: string) => void;
+}) {
+  const reply = msg.reply;
+  const mode = reply ? MODE_LABEL[reply.mode] : undefined;
+  const sources = reply?.sources ?? [];
+  const [showSources, setShowSources] = useState(false);
+
+  return (
+    <div className="flex gap-3 animate-fade-in-up">
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-800 text-signal">
+        <Sparkles className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[13px] font-semibold text-ink">Asisten Politrack</span>
+          {mode && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+              <mode.icon className="h-3 w-3" /> {mode.label}
+            </span>
+          )}
+        </div>
+
+        <div
+          className={`text-[14.5px] leading-relaxed ${msg.error ? "text-rejected" : "text-ink-soft"}`}
+        >
+          <RichText text={msg.content} />
+        </div>
+
+        {reply && reply.cards.length > 0 && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {reply.cards.slice(0, 8).map((card) => (
+              <ResultCard key={`${card.href}-${card.title}`} card={card} />
+            ))}
+          </div>
+        )}
+
+        {sources.length > 0 && (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowSources((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-muted hover:text-ink"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-sage" />
+              {sources.length} sumber {showSources ? "· sembunyikan" : "· tampilkan"}
+            </button>
+            {showSources && (
+              <ul className="flex flex-wrap gap-1.5">
+                {sources.slice(0, 10).map((s) => (
+                  <li key={s.id}>
+                    <a
+                      href={s.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={s.name}
+                      className="inline-flex max-w-[260px] items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11.5px] text-ink-soft hover:border-sage hover:text-sage"
+                    >
+                      <span className="truncate">{s.publisher ?? s.name}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-ink-muted">{hostOf(s.url)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {isLast && reply && reply.suggestions.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {reply.suggestions.slice(0, 4).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => onAsk(s)}
+                className="rounded-full border border-gold-200 bg-gold-50 px-3 py-1.5 text-[12.5px] font-medium text-sage transition-colors hover:border-sage hover:bg-white"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- page
+
+function AssistantChat() {
+  const searchParams = useSearchParams();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const started = useRef(false);
+
+  const send = useCallback(
+    async (text: string) => {
+      const query = text.trim();
+      if (!query || thinking) return;
+      const history = messages
+        .filter((m) => !m.error)
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", content: query }]);
+      setInput("");
+      if (inputRef.current) inputRef.current.style.height = "";
+      setThinking(true);
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: query, history }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Asisten sedang tidak bisa menjawab.");
+        const reply = data as AssistantReply;
+        setMessages((prev) => [
+          ...prev,
+          { id: `a-${Date.now()}`, role: "assistant", content: reply.content, reply },
+        ]);
+      } catch (err) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `e-${Date.now()}`,
+            role: "assistant",
+            content: err instanceof Error ? err.message : "Gagal terhubung ke asisten.",
+            error: true,
+          },
+        ]);
+      } finally {
+        setThinking(false);
+      }
+    },
+    [thinking, messages],
+  );
+
+  // Pertanyaan dari tautan (?q=...) langsung dikirim sekali
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (!q || started.current) return;
+    const id = window.setTimeout(() => {
+      if (started.current) return;
+      started.current = true;
+      void send(q);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [searchParams, send]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, thinking]);
+
+  const reset = () => {
+    setMessages([]);
+    setInput("");
+    inputRef.current?.focus();
   };
 
+  const empty = messages.length === 0 && !thinking;
+
   return (
-    <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto space-y-6">
-      {/* BREADCRUMB & HEADER */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-2 text-xs text-ink-muted">
-          <Link href="/" className="hover:underline">
-            Beranda
-          </Link>
-          <span>/</span>
-          <span className="font-semibold text-ink">AI Assistant</span>
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-black text-ink flex items-center gap-2">
-              <span>Political Information Assistant</span>
-            </h1>
-            <p className="text-xs sm:text-sm text-ink-soft mt-0.5">
-              Asisten berbasis AI yang menjawab pertanyaan berdasarkan data
-              publik terverifikasi dan selalu mencantumkan sumber resminya.
+    <div className="mx-auto flex w-full max-w-6xl gap-5 px-3 pb-4 pt-4 sm:px-4 lg:h-[calc(100dvh-68px)]">
+      {/* SIDEBAR */}
+      <aside className="hidden w-[290px] shrink-0 flex-col gap-4 overflow-y-auto pb-2 lg:flex [&>*]:shrink-0">
+        <div className="relative overflow-hidden rounded-[24px] bg-ink-glow p-5 text-cream">
+          <div className="aurora opacity-60" aria-hidden />
+          <div className="relative space-y-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-signal">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <h1 className="font-display text-2xl font-medium leading-tight tracking-tight">Asisten Politrack</h1>
+            <p className="text-[13px] leading-relaxed text-brand-300">
+              Menjawab dari direktori 1.100+ pejabat, data partai, isu, dan glosarium — lalu
+              dilengkapi ringkasan Wikipedia secara langsung.
             </p>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-brand-200">
+                <Database className="h-3 w-3" /> Data internal
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-brand-200">
+                <Globe className="h-3 w-3" /> Wikipedia
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-signal/15 px-2 py-0.5 text-[11px] font-semibold text-signal">
+                Tanpa API berbayar
+              </span>
+            </div>
           </div>
-          <img
-            src="/images/assets/ai-assistant.png"
-            alt="AI Assistant"
-            className="hidden sm:block h-24 w-24 shrink-0 object-contain"
-          />
         </div>
-      </div>
 
-      {/* CHAT INTERFACE CONTAINER */}
-      <div className="bg-white border border-line rounded-3xl shadow-xl overflow-hidden flex flex-col h-[650px]">
-        {/* CHAT MESSAGES AREA */}
-        <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4">
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex gap-2.5 sm:gap-3 ${
-                msg.role === "user" ? "flex-row-reverse" : "flex-row"
-              }`}
-            >
-              {msg.role === "assistant" ? <BotAvatar /> : <UserAvatar />}
-
-              <div
-                className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-2xl ${
-                  msg.role === "user" ? "items-end" : "items-start"
-                }`}
-              >
-                <span className="mb-1 px-1 text-[10px] font-semibold text-ink-muted">
-                  {msg.role === "assistant" ? "POLITRACK AI" : "Kamu"}
-                </span>
-                <div
-                  className={`w-full space-y-3 rounded-2xl p-4 text-xs leading-relaxed sm:text-sm ${
-                    msg.role === "user"
-                      ? "rounded-tr-none bg-brand-800 text-white"
-                      : "rounded-tl-none border border-line/80 bg-mist/50 text-ink"
-                  }`}
+        <div className="card space-y-4 p-4">
+          <p className="eyebrow px-1 text-ink-muted">Yang bisa ditanyakan</p>
+          {TOPICS.map((topic) => (
+            <div key={topic.title} className="space-y-1.5">
+              <p className="flex items-center gap-2 px-1 text-[13px] font-semibold text-ink">
+                <topic.icon className="h-3.5 w-3.5 text-sage" /> {topic.title}
+              </p>
+              {topic.questions.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => send(q)}
+                  disabled={thinking}
+                  className="block w-full rounded-xl px-2.5 py-1.5 text-left text-[12.5px] text-ink-soft transition-colors hover:bg-surface-sunken hover:text-ink disabled:opacity-50"
                 >
-                  <div className="whitespace-pre-line font-normal">
-                    {msg.content}
-                  </div>
-
-                  {msg.sources && msg.sources.length > 0 && (
-                    <div className="border-t border-line pt-3">
-                      <SourceCitation sources={msg.sources} />
-                    </div>
-                  )}
-                </div>
-                <span className="mt-1 px-1 text-[10px] text-ink-muted">
-                  {msg.timestamp}
-                </span>
-              </div>
+                  {q}
+                </button>
+              ))}
             </div>
           ))}
+        </div>
 
-          {isThinking && (
-            <div className="flex gap-2.5 sm:gap-3">
-              <BotAvatar />
-              <div className="flex min-w-0 flex-col items-start">
-                <span className="mb-1 px-1 text-[10px] font-semibold text-ink-muted">
-                  POLITRACK AI
-                </span>
-                <div className="flex items-center gap-2 rounded-2xl rounded-tl-none border border-line/80 bg-mist/50 p-4 text-xs text-ink-muted animate-pulse">
-                  <span className="flex gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-sage animate-bounce [animation-delay:0ms]" />
-                    <span className="h-1.5 w-1.5 rounded-full bg-sage animate-bounce [animation-delay:150ms]" />
-                    <span className="h-1.5 w-1.5 rounded-full bg-sage animate-bounce [animation-delay:300ms]" />
-                  </span>
-                  <span>Memproses query & mengambil sumber RAG terverifikasi...</span>
-                </div>
+        <p className="flex gap-2 px-2 text-[11.5px] leading-relaxed text-ink-muted">
+          <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sage" />
+          Asisten tidak memberi rekomendasi pilihan. Periksa kembali setiap jawaban melalui sumbernya.
+        </p>
+      </aside>
+
+      {/* CHAT */}
+      <section className="flex min-h-[calc(100dvh-90px)] flex-1 flex-col overflow-hidden rounded-[28px] border border-line bg-white lg:min-h-0">
+        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-800 text-signal">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-[14px] font-semibold text-ink">Asisten Politrack</p>
+              <p className="text-[11px] text-ink-muted">Data internal + Wikipedia</p>
+            </div>
+          </div>
+          <p className="hidden text-[13px] text-ink-muted lg:block">
+            {messages.length === 0 ? "Percakapan baru" : `${messages.filter((m) => m.role === "user").length} pertanyaan`}
+          </p>
+          <button
+            type="button"
+            onClick={reset}
+            disabled={messages.length === 0 || thinking}
+            aria-label="Percakapan baru"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1.5 text-[12.5px] font-medium text-ink-soft transition-colors hover:border-ink hover:text-ink disabled:opacity-40"
+          >
+            <RotateCcw className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Percakapan baru</span>
+          </button>
+        </header>
+
+        <div ref={scrollRef} className="flex-1 overflow-y-auto">
+          {empty ? (
+            <div className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-8 px-5 py-12">
+              <div className="space-y-3">
+                <p className="eyebrow text-sage">Tanya apa saja</p>
+                <h2 className="font-display text-[34px] font-medium leading-[1.05] tracking-tight text-ink sm:text-[44px]">
+                  Siapa yang mewakilimu? <span className="italic text-sage">Tanyakan di sini.</span>
+                </h2>
+                <p className="text-[15px] leading-relaxed text-ink-soft">
+                  Sebut nama pejabat, provinsi, kabupaten/kota, dapil, partai, atau istilah pemilu.
+                </p>
               </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {STARTERS.map((s) => (
+                  <button
+                    key={s.q}
+                    type="button"
+                    onClick={() => send(s.q)}
+                    className="group rounded-2xl border border-line bg-cream/60 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-line-strong hover:bg-white"
+                  >
+                    <span className="eyebrow text-ink-muted">{s.label}</span>
+                    <span className="mt-2 flex items-start justify-between gap-3 text-[14px] font-medium text-ink">
+                      {s.q}
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-ink-muted transition-colors group-hover:text-sage" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mx-auto max-w-3xl space-y-7 px-4 py-6 sm:px-6">
+              {messages.map((msg, i) =>
+                msg.role === "user" ? (
+                  <div key={msg.id} className="flex justify-end animate-fade-in">
+                    <div className="max-w-[85%] rounded-3xl rounded-br-lg bg-brand-800 px-4 py-2.5 text-[14.5px] leading-relaxed text-cream">
+                      {msg.content}
+                    </div>
+                  </div>
+                ) : (
+                  <AssistantMessage
+                    key={msg.id}
+                    msg={msg}
+                    isLast={i === messages.length - 1 && !thinking}
+                    onAsk={send}
+                  />
+                ),
+              )}
+              {thinking && (
+                <div className="flex items-center gap-3">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-800 text-signal">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <span className="flex items-center gap-1 rounded-full bg-surface-sunken px-3.5 py-2.5">
+                    <span className="typing-dot h-1.5 w-1.5 rounded-full bg-sage" />
+                    <span className="typing-dot h-1.5 w-1.5 rounded-full bg-sage" />
+                    <span className="typing-dot h-1.5 w-1.5 rounded-full bg-sage" />
+                  </span>
+                  <span className="text-[12.5px] text-ink-muted">Mencari di direktori & Wikipedia…</span>
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* PRESET PROMPTS TOOLBAR */}
-        <div className="p-3 bg-cream/50 border-t border-line flex overflow-x-auto gap-2 text-xs no-scrollbar">
-          <span className="text-ink-muted font-bold self-center shrink-0">
-            Contoh:
-          </span>
-          {presetQuestions.map((q, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleSendMessage(q)}
-              className="px-3 py-1.5 rounded-xl bg-white border border-line text-ink-soft font-medium hover:border-sage hover:text-brand-700 transition-colors whitespace-nowrap shrink-0"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-
-        {/* INPUT BOX */}
-        <div className="p-4 bg-white border-t border-line">
+        <div className="border-t border-line bg-white p-3 sm:p-4">
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleSendMessage();
+              send(input);
             }}
-            className="flex items-center gap-2"
+            className="mx-auto flex max-w-3xl items-end gap-2 rounded-[22px] border border-line bg-surface-sunken p-1.5 pl-4 transition-colors focus-within:border-sage focus-within:bg-white focus-within:ring-4 focus-within:ring-sage/10"
           >
-            <input
-              type="text"
-              value={inputQuery}
-              onChange={(e) => setInputQuery(e.target.value)}
-              placeholder="Tanyakan hal teknis seputar kandidat, janji, atau rekam jejak..."
-              className="flex-1 p-3.5 rounded-2xl bg-cream border border-line text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-sage"
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              maxLength={500}
+              onChange={(e) => {
+                setInput(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send(input);
+                }
+              }}
+              placeholder="Contoh: siapa bupati Jember?"
+              className="max-h-[140px] flex-1 resize-none bg-transparent py-2.5 text-[14.5px] text-ink placeholder:text-ink-muted focus:outline-none"
             />
             <button
               type="submit"
-              disabled={isThinking || !inputQuery.trim()}
-              className="px-6 py-3.5 rounded-2xl bg-brand-800 hover:bg-brand-700 disabled:opacity-50 text-white font-bold text-xs sm:text-sm transition-all shadow-md shrink-0"
+              disabled={thinking || !input.trim()}
+              aria-label="Kirim pertanyaan"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-800 text-cream transition-all hover:bg-sage disabled:bg-line-strong disabled:text-white"
             >
-              Kirim
+              <ArrowUp className="h-[18px] w-[18px]" />
             </button>
           </form>
+          <p className="mx-auto mt-2 max-w-3xl px-2 text-center text-[11px] text-ink-muted">
+            Enter untuk kirim · Shift + Enter baris baru · Jawaban bisa keliru, cek sumbernya.
+          </p>
         </div>
-      </div>
+      </section>
     </div>
+  );
+}
+
+export default function AssistantPage() {
+  return (
+    <Suspense fallback={<div className="p-10 text-center text-sm text-ink-muted">Memuat asisten…</div>}>
+      <AssistantChat />
+    </Suspense>
   );
 }

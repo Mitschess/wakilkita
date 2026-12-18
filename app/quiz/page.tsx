@@ -1,353 +1,383 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import {
-  quizQuestions,
-  quizCategories,
-  calculateQuizResults,
-  type QuizResult,
-} from "@/lib/data/quiz";
-import AnimatedContent from "@/components/AnimatedContent";
-import CountUp from "@/components/CountUp";
-import {
-  BijakShell,
-  BijakCrumb,
-  BijakHero,
-  BijakCard,
-  BijakFeatureCard,
-  BijakDisclaimer,
-  BijakCTA,
-  BijakLabel,
-} from "@/components/literacy/BijakChrome";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Info, RotateCcw, Scale, SkipForward, Target, X } from "lucide-react";
+import { calculateQuizResults, quizCategories, quizQuestions, type QuizResult } from "@/lib/data/quiz";
+import { Card, Container, PageHeader, StatRow, buttonClass, cx } from "@/components/ui/kit";
 
-function ProgressTrack({ current, total }: { current: number; total: number }) {
+// Paslon Pilpres 2024 yang dipakai skor kuis (id mengikuti data kandidat).
+const PAIRS: Record<string, { number: string; names: string; slug: string; photos: [string, string] }> = {
+  "c-001": { number: "01", names: "Anies Baswedan & Muhaimin Iskandar", slug: "anies-baswedan", photos: ["/images/anies.jpg", "/images/muhaimin.jpg"] },
+  "c-003": { number: "02", names: "Prabowo Subianto & Gibran Rakabuming", slug: "prabowo-subianto", photos: ["/images/Prabowo.jpg", "/images/gibran.webp"] },
+  "c-005": { number: "03", names: "Ganjar Pranowo & Mahfud MD", slug: "ganjar-pranowo", photos: ["/images/ganjar.jpg", "/images/mahfud.jpg"] },
+};
+
+const TOTAL = quizQuestions.length;
+const CATEGORY_COUNTS = quizCategories.map((c) => ({ ...c, count: quizQuestions.filter((q) => q.category === c.id).length }));
+
+type View = "intro" | "quiz" | "result";
+
+function PairPhotos({ photos, size = 56, ring = "ring-white" }: { photos: [string, string]; size?: number; ring?: string }) {
   return (
-    <div className="space-y-2">
-      <div className="flex justify-between text-[11px] font-bold uppercase tracking-[0.14em] text-ink-muted">
-        <span>Progress</span>
-        <span className="tabular-nums">
-          {current}/{total}
+    <div className="flex shrink-0">
+      {photos.map((src, i) => (
+        <span
+          key={src}
+          className={cx("relative overflow-hidden rounded-full bg-mist ring-4", ring, i > 0 && "-ml-3")}
+          style={{ width: size, height: size }}
+        >
+          <Image src={src} alt="" fill sizes={`${size}px`} className="object-cover object-top" />
         </span>
-      </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-brand-100">
-        <div
-          className="h-full rounded-full bg-brand-800 transition-all duration-500"
-          style={{ width: `${(current / total) * 100}%` }}
-        />
-      </div>
+      ))}
     </div>
   );
 }
 
-const candidateSlugMap: Record<string, string> = {
-  "c-001": "anies-baswedan",
-  "c-003": "prabowo-subianto",
-  "c-005": "ganjar-pranowo",
-};
-
-function ResultBlock({ result, rank }: { result: QuizResult; rank: number }) {
-  const slug = candidateSlugMap[result.candidateId] || "anies-baswedan";
-
+function IssueChips({ issues, dark = false }: { issues: string[]; dark?: boolean }) {
+  if (issues.length === 0) return null;
   return (
-    <BijakCard className="p-5 sm:p-6 space-y-4">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex gap-3 min-w-0">
-          <span className="mt-1 font-display text-lg font-bold tabular-nums text-sage">
-            {String(rank).padStart(2, "0")}
+    <div className="flex flex-wrap gap-1.5">
+      {issues.map((isu) => (
+        <span
+          key={isu}
+          className={cx(
+            "rounded-full px-2.5 py-1 text-[12px] font-medium",
+            dark ? "bg-white/10 text-cream" : "border border-line bg-cream/60 text-ink-soft",
+          )}
+        >
+          {isu}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function TopResult({ result }: { result: QuizResult }) {
+  const pair = PAIRS[result.candidateId];
+  return (
+    <div className="relative overflow-hidden rounded-[28px] bg-brand-800 p-6 text-cream sm:p-9">
+      <div aria-hidden className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-sage/50 blur-3xl" />
+      <div aria-hidden className="absolute inset-0 bg-grid opacity-[0.06] invert" />
+      <div className="relative grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
+        <div className="space-y-5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-signal px-3 py-1 text-[12px] font-semibold text-ink">
+            <Target className="h-3.5 w-3.5" /> Paling selaras
           </span>
+          {pair && <PairPhotos photos={pair.photos} size={72} ring="ring-brand-800" />}
           <div>
-            <h3 className="font-display text-lg font-bold text-brand-800 leading-snug">
-              {result.candidateName}
-            </h3>
-            <p className="mt-0.5 text-xs text-ink-muted">Keselarasan gagasan dengan jawabanmu</p>
+            <p className="font-mono text-[12px] text-brand-300">Paslon {pair?.number ?? "—"} · Pilpres 2024</p>
+            <h2 className="mt-1 font-display text-[30px] font-medium leading-[1.08] tracking-tight sm:text-[40px]">
+              {pair?.names ?? result.candidateName}
+            </h2>
           </div>
+          <IssueChips issues={result.topIssues} dark />
         </div>
-        <div className="text-right shrink-0">
-          <span className="font-display text-3xl font-bold text-brand-800 tabular-nums">
-            <CountUp to={result.matchPercentage} duration={1} delay={rank * 0.08} />
-          </span>
-          <span className="ml-0.5 text-sm text-ink-muted">%</span>
+        <div className="md:text-right">
+          <p className="font-display text-[84px] font-medium leading-none tracking-tight tabular-nums sm:text-[112px]">
+            {result.matchPercentage}
+            <span className="text-[36px] text-brand-300 sm:text-[44px]">%</span>
+          </p>
+          <p className="mt-1 text-[13px] text-brand-300">keselarasan dengan jawabanmu</p>
         </div>
       </div>
-
-      <div className="h-2 overflow-hidden rounded-full bg-brand-100">
-        <div
-          className="h-full rounded-full bg-sage transition-all duration-1000"
-          style={{
-            width: `${result.matchPercentage}%`,
-            transitionDelay: `${rank * 90}ms`,
-          }}
-        />
+      <div className="relative mt-8 h-2 overflow-hidden rounded-full bg-white/10">
+        <div className="h-full rounded-full bg-signal transition-all duration-1000" style={{ width: `${result.matchPercentage}%` }} />
       </div>
-
-      {result.topIssues.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-3">
-          <div className="flex flex-wrap gap-1.5">
-            {result.topIssues.map((isu) => (
-              <span
-                key={isu}
-                className="rounded-full bg-brand-50 border border-brand-100 px-3 py-1 text-[11px] font-semibold text-brand-700"
-              >
-                {isu}
-              </span>
-            ))}
-          </div>
-
-          <Link
-            href={`/kandidat/${slug}`}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-800 px-3.5 py-2 text-xs font-bold text-cream hover:bg-brand-900 transition-colors shrink-0"
-          >
-            🔍 Rekam Jejak & Berita →
-          </Link>
-        </div>
+      {pair && (
+        <Link
+          href={`/kandidat/${pair.slug}`}
+          className="relative mt-6 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-[13px] font-semibold transition-colors hover:bg-white/20"
+        >
+          Rekam jejak &amp; program <ArrowUpRight className="h-4 w-4" />
+        </Link>
       )}
-    </BijakCard>
+    </div>
+  );
+}
+
+function ResultRow({ result, rank }: { result: QuizResult; rank: number }) {
+  const pair = PAIRS[result.candidateId];
+  return (
+    <Card className="p-5 sm:p-6">
+      <div className="flex items-center gap-4">
+        <span className="hidden font-mono text-[13px] text-ink-muted sm:block">{String(rank).padStart(2, "0")}</span>
+        {pair && <PairPhotos photos={pair.photos} size={48} />}
+        <div className="min-w-0 flex-1">
+          <p className="font-mono text-[11.5px] text-ink-muted">Paslon {pair?.number ?? "—"}</p>
+          <h3 className="truncate font-display text-[19px] font-medium leading-snug text-ink">{pair?.names ?? result.candidateName}</h3>
+        </div>
+        <p className="font-display text-[34px] font-medium leading-none tabular-nums text-ink">
+          {result.matchPercentage}
+          <span className="text-[16px] text-ink-muted">%</span>
+        </p>
+      </div>
+      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-mist">
+        <div className="h-full rounded-full bg-sage transition-all duration-1000" style={{ width: `${result.matchPercentage}%` }} />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <IssueChips issues={result.topIssues} />
+        {pair && (
+          <Link href={`/kandidat/${pair.slug}`} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink hover:text-sage">
+            Lihat profil <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        )}
+      </div>
+    </Card>
   );
 }
 
 export default function QuizPage() {
-  const [started, setStarted] = useState(false);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [view, setView] = useState<View>("intro");
+  const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [showResults, setShowResults] = useState(false);
-  const [selectedOption, setSelectedOption] = useState<string | null>(null);
-  const [animateQuestion, setAnimateQuestion] = useState(true);
+  const [pending, setPending] = useState<string | null>(null);
 
-  const currentQ = quizQuestions[currentIndex];
-  const totalQ = quizQuestions.length;
+  const question = quizQuestions[index];
+  const category = quizCategories.find((c) => c.id === question?.category);
+  const answeredCount = Object.keys(answers).length;
+  const results = useMemo(() => (view === "result" ? calculateQuizResults(answers) : []), [view, answers]);
 
-  const currentCategory = useMemo(() => {
-    if (!currentQ) return null;
-    return quizCategories.find((c) => c.id === currentQ.category);
-  }, [currentQ]);
+  const scrollTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
-  const results = useMemo(() => {
-    if (!showResults) return [];
-    return calculateQuizResults(answers);
-  }, [showResults, answers]);
-
-  const handleSelectOption = useCallback(
-    (optionId: string) => {
-      setSelectedOption(optionId);
-      setTimeout(() => {
-        setAnswers((prev) => ({ ...prev, [currentQ.id]: optionId }));
-        setSelectedOption(null);
-        setAnimateQuestion(false);
-        if (currentIndex < totalQ - 1) {
-          setCurrentIndex((prev) => prev + 1);
-          requestAnimationFrame(() => setAnimateQuestion(true));
-        } else {
-          setShowResults(true);
-        }
-      }, 300);
-    },
-    [currentQ, currentIndex, totalQ],
-  );
-
-  const handleRestart = () => {
-    setStarted(false);
-    setCurrentIndex(0);
-    setAnswers({});
-    setShowResults(false);
-    setSelectedOption(null);
-    setAnimateQuestion(true);
+  const next = () => {
+    if (index < TOTAL - 1) setIndex((i) => i + 1);
+    else {
+      setView("result");
+      scrollTop();
+    }
   };
 
-  if (!started) {
+  const choose = (optionId: string) => {
+    if (pending) return;
+    setPending(optionId);
+    setAnswers((prev) => ({ ...prev, [question.id]: optionId }));
+    setTimeout(() => {
+      setPending(null);
+      next();
+    }, 280);
+  };
+
+  const start = () => {
+    setAnswers({});
+    setIndex(0);
+    setPending(null);
+    setView("quiz");
+    scrollTop();
+  };
+
+  /* ---------------------------------------------------------- INTRO */
+  if (view === "intro") {
     return (
-      <BijakShell>
-        <div className="mx-auto max-w-5xl space-y-10 px-4 py-12 sm:px-6 lg:px-8">
-          <BijakCrumb
-            items={[
-              { label: "Beranda", href: "/" },
-              { label: "Quiz" },
-            ]}
-          />
-
-          <BijakHero
-            label="Quiz"
-            title="Quiz untuk membantumu lebih bijak memilih"
-            description={`Jawab ${totalQ} pertanyaan soal isu strategis. Hasil memetakan kedekatan gagasan — bukan rekomendasi calon.`}
-          />
-
-          <div className="grid gap-5 md:grid-cols-2">
-            <BijakFeatureCard
-              label="Isu Strategis"
-              title="Belum yakin isu mana yang penting untukmu?"
-              description="Cek kemiripan sikap kamu terhadap isu dengan penekanan kebijakan kandidat. Netral, tanpa arahan pilihan."
-              onClick={() => setStarted(true)}
-              cta="Coba quiz"
-              tint="navy"
-              image="/images/assets/rekam-jejak.png"
+      <div className="min-h-screen pb-20">
+        <PageHeader
+          crumbs={[{ label: "Beranda", href: "/" }, { label: "Kuis isu" }]}
+          eyebrow="Kuis isu"
+          title={
+            <>
+              Seberapa dekat gagasanmu dengan <em className="text-sage">paslon 2024</em>?
+            </>
+          }
+          description={`Jawab ${TOTAL} pertanyaan soal isu strategis. Hasilnya memetakan kedekatan gagasan — bukan rekomendasi siapa yang harus kamu pilih.`}
+          aside={
+            <StatRow
+              items={[
+                { label: "Pertanyaan", value: TOTAL },
+                { label: "Kategori", value: quizCategories.length },
+                { label: "Menit", value: `±${Math.max(2, Math.round(TOTAL / 3))}` },
+              ]}
             />
-            <BijakFeatureCard
-              label="Eksplorasi"
-              title="Pelajari isu strategis lebih dulu"
-              description="Baca ringkasan isu, konteks regulasi, dan turunan masalah sebelum mengisi quiz."
-              href="/isu"
-              cta="Baca isu"
-              tint="teal"
-              image="/images/assets/program-visi-misi.png"
-            />
+          }
+        >
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={start} className={buttonClass.primary}>
+              Mulai kuis <ArrowRight className="h-4 w-4" />
+            </button>
+            <Link href="/isu" className={buttonClass.outline}>
+              Baca isu dulu
+            </Link>
           </div>
+        </PageHeader>
 
-          <BijakCard tint="paper" className="overflow-hidden">
-            <div className="border-b border-line bg-brand-50 px-5 py-3">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand-700">
-                {quizCategories.length} kategori isu
-              </p>
-            </div>
-            <ul className="divide-y divide-line">
-              {quizCategories.map((c, i) => (
-                <li key={c.id} className="flex items-center gap-4 px-5 py-3.5">
-                  <span className="font-display text-sm font-bold tabular-nums text-sage">
-                    {String(i + 1).padStart(2, "0")}
+        <Container className="grid gap-6 py-12 lg:grid-cols-[1.2fr_1fr]">
+          <Card className="p-6 sm:p-8">
+            <p className="eyebrow text-ink-muted">Cara kerja</p>
+            <ol className="mt-5 space-y-5">
+              {[
+                ["Pilih jawaban paling dekat", "Tiap pertanyaan punya beberapa sudut pandang kebijakan. Tidak ada jawaban benar atau salah."],
+                ["Skor dihitung per isu", "Setiap jawaban punya bobot 0–3 terhadap penekanan program tiap paslon berdasarkan dokumen visi-misi."],
+                ["Lihat peta keselarasan", "Persentase menunjukkan kedekatan, lalu lanjutkan dengan memeriksa rekam jejak dan sumbernya."],
+              ].map(([title, desc], i) => (
+                <li key={title} className="flex gap-4">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-800 font-mono text-[12px] text-cream">
+                    {i + 1}
                   </span>
-                  <span className="text-sm text-ink-soft">{c.label}</span>
+                  <div>
+                    <p className="text-[15px] font-semibold text-ink">{title}</p>
+                    <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">{desc}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+
+          <Card className="overflow-hidden">
+            <p className="eyebrow border-b border-line px-6 py-4 text-ink-muted">{quizCategories.length} kategori isu</p>
+            <ul className="divide-y divide-line">
+              {CATEGORY_COUNTS.map((c, i) => (
+                <li key={c.id} className="flex items-center gap-4 px-6 py-3.5">
+                  <span className="font-mono text-[12px] text-ink-muted">{String(i + 1).padStart(2, "0")}</span>
+                  <span className="flex-1 text-[14px] text-ink">{c.label}</span>
+                  <span className="rounded-full bg-surface-sunken px-2 py-0.5 font-mono text-[11.5px] text-ink-soft">{c.count} soal</span>
                 </li>
               ))}
             </ul>
-          </BijakCard>
+          </Card>
 
-          <BijakDisclaimer>
-            Quiz ini alat refleksi netral, bukan endorsement. Keputusan tetap milikmu
-            setelah memeriksa rekam jejak dan sumber.
-          </BijakDisclaimer>
-        </div>
-      </BijakShell>
+          <div className="flex items-start gap-3 rounded-[22px] border border-line bg-white p-5 lg:col-span-2">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-sage" />
+            <p className="text-[13.5px] leading-relaxed text-ink-soft">
+              Kuis ini alat refleksi netral, bukan endorsement. Bobot jawaban disusun dari dokumen visi-misi Pilpres 2024 dan bisa
+              tidak mencerminkan sikap politik kandidat secara utuh. Keputusan tetap milikmu.
+            </p>
+          </div>
+        </Container>
+      </div>
     );
   }
 
-  if (showResults) {
+  /* ---------------------------------------------------------- RESULT */
+  if (view === "result") {
+    const [top, ...others] = results;
     return (
-      <BijakShell>
-        <div className="mx-auto max-w-3xl space-y-8 px-4 py-12 sm:px-6 lg:px-8">
-          <BijakCrumb
-            items={[
-              { label: "Beranda", href: "/" },
-              { label: "Quiz", href: "/quiz" },
-              { label: "Hasil" },
-            ]}
-          />
-          <BijakHero
-            label="Hasil"
-            title="Peta keselarasan isu"
-            description="Persentase menunjukkan kedekatan jawabanmu dengan penekanan isu tiap kandidat."
-          />
-          <div className="space-y-3">
-            {results.map((r, i) => (
-              <AnimatedContent
-                key={r.candidateId}
-                distance={16}
-                delay={i * 0.06}
-                duration={0.45}
-              >
-                <ResultBlock result={r} rank={i + 1} />
-              </AnimatedContent>
-            ))}
+      <div className="min-h-screen pb-20">
+        <PageHeader
+          crumbs={[{ label: "Beranda", href: "/" }, { label: "Kuis isu", href: "/quiz" }, { label: "Hasil" }]}
+          eyebrow="Hasil kuis"
+          title={
+            <>
+              Peta <em className="text-sage">keselarasan</em> gagasanmu.
+            </>
+          }
+          description={`Dihitung dari ${answeredCount} dari ${TOTAL} pertanyaan yang kamu jawab. Persentase menunjukkan kedekatan jawabanmu dengan penekanan program tiap paslon.`}
+        />
+        <Container className="space-y-4 py-10">
+          {top ? (
+            <>
+              <TopResult result={top} />
+              {others.map((r, i) => (
+                <ResultRow key={r.candidateId} result={r} rank={i + 2} />
+              ))}
+            </>
+          ) : (
+            <Card className="p-8 text-center">
+              <p className="font-display text-[22px] text-ink">Belum ada jawaban</p>
+              <p className="mt-1 text-[14px] text-ink-muted">Kamu melewati semua pertanyaan. Coba ulangi dan pilih jawaban.</p>
+            </Card>
+          )}
+
+          <div className="flex flex-col gap-4 rounded-[22px] border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex items-start gap-3 text-[13.5px] leading-relaxed text-ink-soft">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sage" />
+              Lanjutkan dengan membandingkan rekam jejak dan memeriksa sumber sebelum memutuskan.
+            </p>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <button type="button" onClick={start} className={buttonClass.outline}>
+                <RotateCcw className="h-4 w-4" /> Ulang kuis
+              </button>
+              <Link href="/bandingkan?c1=c-001&c2=c-003&c3=c-005" className={buttonClass.primary}>
+                <Scale className="h-4 w-4" /> Bandingkan paslon
+              </Link>
+            </div>
           </div>
-          <BijakDisclaimer>
-            Lanjut dengan memeriksa rekam jejak, membandingkan kandidat, dan
-            memverifikasi sumber sebelum memutuskan.
-          </BijakDisclaimer>
-          <div className="flex flex-wrap gap-3">
-            <BijakCTA onClick={handleRestart} variant="outline">
-              Ulang quiz
-            </BijakCTA>
-            <BijakCTA href="/bandingkan">Bandingkan kandidat</BijakCTA>
-          </div>
-        </div>
-      </BijakShell>
+        </Container>
+      </div>
     );
   }
 
+  /* ---------------------------------------------------------- QUIZ */
+  const selected = pending ?? answers[question.id];
   return (
-    <BijakShell>
-      <div className="mx-auto flex min-h-[min(88vh,800px)] max-w-2xl items-center px-4 py-10 sm:px-6">
-        <div className="w-full space-y-5">
-          <div className="flex items-center justify-between">
+    <div className="min-h-[calc(100vh-68px)] bg-white pb-16 bg-grid">
+      <div className="mx-auto w-full max-w-3xl px-4 pt-8 sm:px-6">
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" onClick={() => setView("intro")} className={buttonClass.ghost}>
+            <X className="h-4 w-4" /> Keluar
+          </button>
+          <span className="font-mono text-[12.5px] text-ink-muted">
+            {String(index + 1).padStart(2, "0")} / {String(TOTAL).padStart(2, "0")}
+          </span>
+        </div>
+
+        <div className="mt-5 flex gap-1" aria-hidden>
+          {quizQuestions.map((q, i) => (
             <button
-              onClick={handleRestart}
-              className="text-xs font-bold text-ink-muted hover:text-brand-700"
-            >
-              ← Keluar
-            </button>
-            {currentCategory && (
-              <BijakLabel variant="teal">{currentCategory.label}</BijakLabel>
+              key={q.id}
+              type="button"
+              tabIndex={-1}
+              onClick={() => setIndex(i)}
+              className={cx(
+                "h-1.5 flex-1 rounded-full transition-colors",
+                i === index ? "bg-brand-800" : answers[q.id] ? "bg-sage" : "bg-mist hover:bg-line-strong",
+              )}
+            />
+          ))}
+        </div>
+
+        <section key={question.id} className="mt-10 animate-fade-in-up">
+          {category && <span className="rounded-full bg-gold-50 px-3 py-1 text-[12.5px] font-semibold text-sage">{category.label}</span>}
+          <h1 className="mt-5 font-display text-[30px] font-medium leading-[1.12] tracking-tight text-ink sm:text-[40px]">
+            {question.question}
+          </h1>
+
+          <div className="mt-8 space-y-3" role="radiogroup" aria-label="Pilihan jawaban">
+            {question.options.map((opt, i) => {
+              const active = selected === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => choose(opt.id)}
+                  className={cx(
+                    "group flex w-full items-start gap-4 rounded-[20px] border p-4 text-left transition-all sm:p-5",
+                    active ? "border-brand-800 bg-brand-800 text-cream shadow-lift" : "border-line bg-white hover:-translate-y-0.5 hover:border-ink",
+                  )}
+                >
+                  <span
+                    className={cx(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-[12.5px] font-semibold transition-colors",
+                      active ? "bg-signal text-ink" : "bg-surface-sunken text-ink-soft group-hover:bg-brand-800 group-hover:text-cream",
+                    )}
+                  >
+                    {String.fromCharCode(65 + i)}
+                  </span>
+                  <span className={cx("pt-1 text-[15px] leading-relaxed", active ? "text-cream" : "text-ink")}>{opt.text}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
+          <button type="button" onClick={() => setIndex((i) => Math.max(0, i - 1))} disabled={index === 0} className={cx(buttonClass.ghost, "disabled:opacity-40")}>
+            <ArrowLeft className="h-4 w-4" /> Sebelumnya
+          </button>
+          <button type="button" onClick={next} className={buttonClass.ghost}>
+            {index < TOTAL - 1 ? (
+              <>
+                Lewati <SkipForward className="h-4 w-4" />
+              </>
+            ) : (
+              <>
+                Lihat hasil <ArrowRight className="h-4 w-4" />
+              </>
             )}
-          </div>
-          <ProgressTrack current={currentIndex + 1} total={totalQ} />
-
-          <div
-            key={currentQ.id}
-            className={`transition-all duration-300 ${
-              animateQuestion ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"
-            }`}
-          >
-            <BijakCard className="overflow-hidden">
-              <div className="flex justify-between border-b border-line bg-brand-50 px-5 py-3">
-                <span className="font-display text-sm font-bold tabular-nums text-sage">
-                  {String(currentIndex + 1).padStart(2, "0")}
-                </span>
-                <span className="text-[11px] font-semibold text-ink-muted tabular-nums">
-                  {currentIndex + 1} / {totalQ}
-                </span>
-              </div>
-              <div className="space-y-5 p-5 sm:p-7">
-                <h2 className="font-display text-xl font-bold leading-snug text-brand-800 sm:text-2xl">
-                  {currentQ.question}
-                </h2>
-                <div className="space-y-2.5">
-                  {currentQ.options.map((opt, idx) => {
-                    const selected = selectedOption === opt.id;
-                    const letter = String.fromCharCode(65 + idx);
-                    return (
-                      <button
-                        key={opt.id}
-                        onClick={() => handleSelectOption(opt.id)}
-                        disabled={selectedOption !== null}
-                        className={`flex w-full items-start gap-3 rounded-2xl border px-4 py-3.5 text-left transition ${
-                          selected
-                            ? "border-brand-800 bg-brand-800 text-cream"
-                            : "border-line bg-white hover:border-sage/40"
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                            selected
-                              ? "bg-sage text-white"
-                              : "bg-brand-50 text-brand-700"
-                          }`}
-                        >
-                          {letter}
-                        </span>
-                        <span className="text-sm leading-relaxed">{opt.text}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </BijakCard>
-          </div>
-
-          <div className="text-center">
-            <button
-              onClick={() => {
-                setAnimateQuestion(false);
-                setTimeout(() => {
-                  if (currentIndex < totalQ - 1) setCurrentIndex((p) => p + 1);
-                  else setShowResults(true);
-                  requestAnimationFrame(() => setAnimateQuestion(true));
-                }, 150);
-              }}
-              className="text-xs font-bold text-ink-muted hover:text-brand-700"
-            >
-              Lewati pertanyaan
-            </button>
-          </div>
+          </button>
         </div>
       </div>
-    </BijakShell>
+    </div>
   );
 }

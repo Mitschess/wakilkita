@@ -20,33 +20,33 @@ export const verificationConfig: Record<
 > = {
   verified: {
     label: "Terverifikasi",
-    bg: "bg-brand-100 text-brand-800",
-    text: "text-brand-800",
-    border: "border-sage/40",
+    bg: "bg-verified/10 text-verified",
+    text: "text-verified",
+    border: "border-verified/25",
     icon: "✓",
     description:
       "Klaim ini telah diverifikasi dengan dokumen resmi atau sumber primer yang dapat ditelusuri.",
   },
   partially_verified: {
-    label: "Sebagian Terverifikasi",
-    bg: "bg-gold-100 text-gold-600",
-    text: "text-gold-600",
-    border: "border-gold/40",
+    label: "Sebagian terverifikasi",
+    bg: "bg-partial/10 text-[#8A6414]",
+    text: "text-[#8A6414]",
+    border: "border-partial/30",
     icon: "◐",
     description:
       "Sebagian klaim terverifikasi, namun ada rincian atau metrik yang memerlukan pendalaman lebih lanjut.",
   },
   needs_review: {
-    label: "Perlu Pemeriksaan",
-    bg: "bg-orange-50 text-orange-800",
-    text: "text-orange-800",
-    border: "border-orange-200",
+    label: "Perlu pemeriksaan",
+    bg: "bg-needs-review/10 text-[#9A5413]",
+    text: "text-[#9A5413]",
+    border: "border-needs-review/30",
     icon: "!",
     description:
       "Klaim ini sedang dalam proses pemeriksaan oleh verifikator independen.",
   },
   unverified: {
-    label: "Tidak Terverifikasi",
+    label: "Belum terverifikasi",
     bg: "bg-surface-sunken text-ink-soft",
     text: "text-ink-soft",
     border: "border-line",
@@ -56,9 +56,9 @@ export const verificationConfig: Record<
   },
   rejected: {
     label: "Ditolak",
-    bg: "bg-rose-50 text-rose-700",
-    text: "text-rose-700",
-    border: "border-rose-200",
+    bg: "bg-rejected/10 text-rejected",
+    text: "text-rejected",
+    border: "border-rejected/25",
     icon: "✕",
     description:
       "Klaim ini telah diperiksa dan terbukti tidak akurat atau bertentangan dengan fakta resmi.",
@@ -73,15 +73,15 @@ export const VerificationBadge: React.FC<Props> = ({
   const config = verificationConfig[status] || verificationConfig.unverified;
 
   const sizeClasses = {
-    sm: "px-2 py-0.5 text-xs font-medium gap-1",
-    md: "px-2.5 py-1 text-xs font-semibold gap-1.5",
-    lg: "px-3 py-1.5 text-sm font-semibold gap-2",
+    sm: "px-2 py-0.5 text-[11px] font-medium gap-1",
+    md: "px-2.5 py-1 text-[11.5px] font-semibold gap-1.5",
+    lg: "px-3 py-1.5 text-[13px] font-semibold gap-2",
   };
 
   return (
     <span
       title={config.description}
-      className={`inline-flex items-center rounded-md border transition-all duration-200 ${config.bg} ${config.border} ${sizeClasses[size]}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border ${config.bg} ${config.border} ${sizeClasses[size]}`}
     >
       <span className="font-bold">{config.icon}</span>
       {showLabel && <span>{config.label}</span>}

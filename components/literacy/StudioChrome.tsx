@@ -7,13 +7,13 @@ import BlurText from "@/components/BlurText";
 
 export function StudioShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-screen bg-[#F0F3F7] text-ink">
+    <div className="relative min-h-screen bg-cream text-ink">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-[420px]"
         style={{
           background:
-            "linear-gradient(180deg, rgba(27,42,65,0.06) 0%, transparent 100%)",
+            "radial-gradient(ellipse 60% 100% at 85% 0%, rgba(91,63,228,0.08), transparent 70%)",
         }}
       />
       <div className="relative z-10">{children}</div>
@@ -55,18 +55,13 @@ export function StudioHero({
 }) {
   return (
     <FadeContent duration={550} className="space-y-4 max-w-3xl">
-      <div className="inline-flex items-center gap-2">
-        <span className="h-px w-8 bg-sage" />
-        <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-sage">
-          {eyebrow}
-        </p>
-      </div>
+      <p className="eyebrow text-sage">{eyebrow}</p>
       <BlurText
         text={title}
         delay={35}
-        className="font-display text-4xl sm:text-5xl tracking-tight text-brand-800 leading-[1.05]"
+        className="font-display text-[38px] sm:text-5xl lg:text-[54px] font-medium tracking-tight text-ink leading-[1.03]"
       />
-      <p className="text-[15px] text-ink-muted leading-relaxed max-w-2xl">
+      <p className="text-[15px] sm:text-base text-ink-soft leading-relaxed max-w-2xl">
         {description}
       </p>
     </FadeContent>
@@ -82,7 +77,7 @@ export function StudioCard({
 }) {
   return (
     <div
-      className={`rounded-2xl border border-line/80 bg-white shadow-[0_1px_0_rgba(27,42,65,0.04)] ${className}`}
+      className={`rounded-[1.25rem] border border-line bg-white shadow-[0_1px_2px_rgba(18,19,23,0.04)] ${className}`}
     >
       {children}
     </div>

@@ -1,250 +1,246 @@
 "use client";
 
-import React, { useRef } from "react";
-import BlurText from "@/components/BlurText";
-import GradientText from "@/components/GradientText";
-import ShinyText from "@/components/ShinyText";
-import FadeContent from "@/components/FadeContent";
-import CountUp from "@/components/CountUp";
-import { mockCandidates } from "@/lib/data/candidates";
-import { strategicIssues, antiHoaxTips } from "@/lib/data/issues";
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { ArrowRight, ArrowUpRight, CornerDownLeft, Database, Globe, Search, Sparkles } from "lucide-react";
+import { useDirectorySearch } from "@/components/search/useDirectorySearch";
+import { avatarFallback, createInitialAvatar } from "@/lib/avatar";
 
-import { TypewriterText } from "@/components/TypewriterText";
+const IndonesiaMap = dynamic(() => import("@/components/map/IndonesiaMap"), {
+  ssr: false,
+  loading: () => <div className="h-[260px] animate-pulse rounded-3xl bg-mist/60 sm:h-[360px]" />,
+});
 
-function useSpotlight<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+// ---------------------------------------------------------------- hero search
 
-  const onMove = (e: React.MouseEvent<T>) => {
-    const el = ref.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+const EXAMPLES = ["Khofifah", "Bupati Jember", "Dapil Jawa Barat I", "Golkar"];
+
+export function HeroSearch() {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(-1);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const { results, loading } = useDirectorySearch(query, { enabled: focused || query.length > 0, people: 6, parties: 2 });
+  const open = focused && query.trim().length > 0;
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setFocused(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, []);
+
+  const submit = () => {
+    const item = active >= 0 ? results[active] : undefined;
+    if (item) router.push(item.href);
+    else if (query.trim()) router.push(`/kandidat?q=${encodeURIComponent(query.trim())}`);
   };
 
-  return { ref, onMove };
-}
-
-export function HeroSection() {
-  const { ref, onMove } = useSpotlight<HTMLElement>();
-
   return (
-    <section
-      ref={ref}
-      onMouseMove={onMove}
-      className="relative min-h-[min(92vh,920px)] overflow-hidden bg-atmosphere bg-noise"
-    >
-      <div className="absolute inset-0 bg-mesh opacity-70" />
+    <div ref={boxRef} className="relative">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+        className="group flex h-16 items-center gap-3 rounded-[20px] border border-line-strong bg-white pl-5 pr-2 shadow-[0_18px_40px_-24px_rgba(18,19,23,0.45)] transition focus-within:border-ink focus-within:shadow-[0_18px_48px_-20px_rgba(91,63,228,0.45)]"
+      >
+        <Search className="h-5 w-5 shrink-0 text-ink-muted" aria-hidden />
+        <label htmlFor="hero-search" className="sr-only">
+          Cari pejabat
+        </label>
+        <input
+          id="hero-search"
+          value={query}
+          autoComplete="off"
+          onFocus={() => setFocused(true)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActive(-1);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              setActive((i) => Math.min(i + 1, results.length - 1));
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive((i) => Math.max(i - 1, -1));
+            } else if (e.key === "Escape") {
+              setFocused(false);
+            }
+          }}
+          placeholder="Nama, kabupaten/kota, dapil, atau partai"
+          className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-ink placeholder:text-ink-muted focus:outline-none"
+        />
+        <button
+          type="submit"
+          className="inline-flex h-12 items-center gap-2 rounded-[14px] bg-brand-800 px-5 text-[14px] font-semibold text-cream transition-colors hover:bg-sage"
+        >
+          Cari
+          <ArrowRight className="hidden h-4 w-4 sm:block" />
+        </button>
+      </form>
 
-      <div className="pointer-events-none absolute -top-24 -left-16 w-[420px] h-[420px] rounded-full bg-sage/20 blur-3xl animate-drift" />
-      <div className="pointer-events-none absolute top-1/3 -right-20 w-[380px] h-[380px] rounded-full bg-brand-300/30 blur-3xl animate-float" />
-      <div className="pointer-events-none absolute bottom-0 left-1/3 w-[520px] h-[280px] rounded-full bg-mist/60 blur-3xl animate-pulse-soft" />
-
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 flex flex-col lg:flex-row items-center justify-between gap-12 min-h-[min(92vh,920px)]">
-        <div className="flex-1 max-w-2xl space-y-8">
-          <FadeContent blur duration={900} className="space-y-3">
-            <ShinyText
-              text="PLATFORM LITERASI POLITIK"
-              speed={3}
-              color="#6B7C96"
-              shineColor="#2A9D8F"
-              className="text-xs font-semibold uppercase tracking-[0.22em]"
-            />
-            <BlurText
-              text="POLITRACK"
-              delay={80}
-              animateBy="letters"
-              direction="top"
-              className="font-display text-5xl sm:text-7xl lg:text-8xl tracking-tight text-ink leading-[0.92]"
-            />
-          </FadeContent>
-
-          <h1 className="font-display text-2xl sm:text-4xl lg:text-[2.75rem] text-ink-soft leading-snug max-w-2xl min-h-[4.5rem]">
-            Rekam jejak yang bisa ditelusuri —{" "}
-            <GradientText
-              colors={["#1B2A41", "#2A9D8F", "#3D516C", "#2A9D8F"]}
-              animationSpeed={6}
-              className="italic inline"
-            >
-              <TypewriterText
-                phrases={[
-                  "bukan janji palsu.",
-                  "bukan klaim tanpa data.",
-                  "bukan narasi tanpa bukti.",
-                  "bukan sekadar retorika.",
-                ]}
-                typingSpeed={70}
-                deletingSpeed={35}
-                pauseDuration={2400}
-              />
-            </GradientText>
-          </h1>
-
-          <p className="text-base sm:text-lg text-ink-muted max-w-xl leading-relaxed">
-            Agregasi, verifikasi, dan literasi politik dalam satu ruang netral
-            agar pemilih membaca fakta sebelum memilih.
-          </p>
-
-          <form
-            action="/kandidat"
-            method="GET"
-            className="pt-2 max-w-2xl outline-none focus:outline-none focus-visible:outline-none"
-          >
-            <label className="sr-only" htmlFor="hero-search">
-              Cari kandidat
-            </label>
-            <div className="group relative flex items-center rounded-lg bg-white/80 backdrop-blur-xl shadow-soft transition-all outline-none focus:outline-none focus-visible:outline-none">
-              <svg
-                className="w-5 h-5 text-ink-muted absolute left-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              <input
-                id="hero-search"
-                type="text"
-                name="q"
-                placeholder="Cari nama, partai, atau dapil…"
-                className="w-full bg-transparent pl-14 pr-36 py-4 text-sm sm:text-base text-ink placeholder:text-ink-muted/70 border-none outline-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0"
-              />
-              <button
-                type="submit"
-                className="absolute right-2 px-5 py-2.5 rounded-md bg-brand-700 text-cream text-sm font-semibold hover:bg-brand-600 transition-colors focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0"
-              >
-                Cari
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <div className="flex-1 w-full max-w-md lg:max-w-lg flex justify-center items-center relative z-20">
-          <img
-            src="/images/assets/cari_kandidat.png"
-            alt="Cari Kandidat Politrack"
-            className="w-full h-auto object-contain drop-shadow-2xl animate-float"
-          />
-        </div>
-      </div>
-
-      <div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-cream to-transparent pointer-events-none" />
-    </section>
-  );
-}
-
-const pipelineSteps = [
-  {
-    step: "01",
-    title: "Sumber Publik",
-    desc: "Dokumen KPU, DPR, BPS, Perda & media terpercaya.",
-  },
-  {
-    step: "02",
-    title: "Ekstraksi Klaim",
-    desc: "Pemisahan rekam jejak, pendidikan, dan janji.",
-  },
-  {
-    step: "03",
-    title: "Verifikasi",
-    desc: "Status fakta diperiksa sistem dan reviewer.",
-  },
-  {
-    step: "04",
-    title: "Promise Tracker",
-    desc: "Janji dihubungkan dengan bukti realisasi.",
-  },
-  {
-    step: "05",
-    title: "Keputusan Pemilih",
-    desc: "Anda memutuskan sendiri berdasarkan fakta.",
-  },
-];
-
-export function PipelineSection() {
-  return (
-    <section className="relative py-20 px-4 sm:px-6 lg:px-8 overflow-hidden">
-      <div className="absolute inset-0 bg-brand-900" />
-      <div
-        className="absolute inset-0 opacity-30 bg-mesh"
-        style={{ filter: "invert(1)" }}
-      />
-      <div className="pointer-events-none absolute -left-20 top-10 w-72 h-72 rounded-full bg-sage/30 blur-3xl animate-drift" />
-      <div className="pointer-events-none absolute right-0 bottom-0 w-80 h-80 rounded-full bg-sage/15 blur-3xl animate-float" />
-
-      <div className="relative z-10 max-w-7xl mx-auto space-y-12">
-        <div className="max-w-2xl space-y-3">
-          <ShinyText
-            text="ALUR KERJA TRANSPARAN"
-            speed={3.5}
-            color="#A8B5C8"
-            shineColor="#2A9D8F"
-            className="text-xs font-semibold uppercase tracking-[0.2em]"
-          />
-          <h2 className="font-display text-3xl sm:text-5xl text-cream leading-tight">
-            Source-to-Decision Pipeline
-          </h2>
-          <p className="text-mist/80 text-sm sm:text-base leading-relaxed">
-            Dari dokumen mentah hingga wawasan yang bisa Anda uji sendiri —
-            tanpa arahan pilihan politik.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {pipelineSteps.map((item, i) => (
-            <FadeContent key={item.step} delay={i * 80} duration={700}>
-              <button
-                type="button"
-                className="group w-full text-left p-5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-sage/50 transition-all duration-300 hover:-translate-y-1 focus:outline-none"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <span className="font-display text-2xl text-sage group-hover:brightness-110 transition-colors">
-                    {item.step}
-                  </span>
-                  <span className="w-8 h-8 rounded-md border border-mist/30 text-mist/60 text-xs flex items-center justify-center group-hover:border-sage group-hover:text-sage transition-colors">
-                    {i + 1}
-                  </span>
-                </div>
-                <h3 className="font-semibold text-cream mb-2">{item.title}</h3>
-                <p className="text-xs text-mist/70 leading-relaxed group-hover:text-mist transition-colors">
-                  {item.desc}
-                </p>
-              </button>
-            </FadeContent>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function PrinciplesMarquee() {
-  const stats = [
-    { label: "Kandidat & Pejabat Terdata", value: mockCandidates.length, suffix: "+" },
-    { label: "Isu Strategis", value: strategicIssues.length, suffix: "" },
-    { label: "Tips Anti-Hoax", value: antiHoaxTips.length, suffix: "" },
-  ];
-
-  return (
-    <div className="border-y border-line bg-mist/35 py-6 px-4">
-      <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
-        {stats.map((stat) => (
-          <div key={stat.label} className="space-y-1">
-            <div className="font-display text-3xl text-brand-700">
-              <CountUp to={stat.value} duration={1.6} />
-              {stat.suffix}
-            </div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
-              {stat.label}
+      {open && (
+        <div className="absolute inset-x-0 top-[calc(100%+8px)] z-30 overflow-hidden rounded-[20px] border border-line bg-white shadow-[0_30px_60px_-24px_rgba(18,19,23,0.4)] animate-fade-in">
+          {loading ? (
+            <p className="px-5 py-6 text-center text-[13.5px] text-ink-muted">Memuat direktori…</p>
+          ) : results.length === 0 ? (
+            <p className="px-5 py-6 text-center text-[13.5px] text-ink-muted">
+              Tidak ada yang cocok. Tekan Enter untuk mencari di direktori.
             </p>
-          </div>
+          ) : (
+            <ul className="max-h-[360px] overflow-y-auto p-2">
+              {results.map((item, i) => (
+                <li key={item.id}>
+                  <Link
+                    href={item.href}
+                    onMouseEnter={() => setActive(i)}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 ${i === active ? "bg-gold-50" : "hover:bg-surface-sunken"}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.image}
+                      alt=""
+                      className={`h-10 w-10 shrink-0 bg-mist ${item.group === "Partai" ? "rounded-lg object-contain p-1" : "rounded-full object-cover object-top"}`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-semibold text-ink">{item.title}</span>
+                      <span className="block truncate text-[12.5px] text-ink-muted">{item.subtitle}</span>
+                    </span>
+                    {i === active ? (
+                      <CornerDownLeft className="h-4 w-4 text-sage" />
+                    ) : (
+                      <ArrowUpRight className="h-4 w-4 text-ink-muted" />
+                    )}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link
+            href={`/kandidat?q=${encodeURIComponent(query.trim())}`}
+            className="flex items-center justify-between border-t border-line bg-surface-sunken px-5 py-3 text-[13px] font-medium text-ink-soft hover:text-ink"
+          >
+            Lihat semua hasil untuk &ldquo;{query.trim()}&rdquo;
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="text-ink-muted">Contoh:</span>
+        {EXAMPLES.map((ex) => (
+          <button
+            key={ex}
+            type="button"
+            onClick={() => {
+              setQuery(ex);
+              setFocused(true);
+            }}
+            className="rounded-full border border-line bg-white px-3 py-1 text-ink-soft transition-colors hover:border-ink hover:text-ink"
+          >
+            {ex}
+          </button>
         ))}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- assistant preview
+
+export interface AssistantDemo {
+  name: string;
+  slug: string;
+  photoUrl?: string;
+  party: string;
+  title: string;
+  since?: string;
+}
+
+export function AssistantPreview({ demo }: { demo: AssistantDemo }) {
+  return (
+    <div className="relative">
+      <div className="absolute -inset-4 rounded-[36px] bg-sage/25 blur-3xl" aria-hidden />
+      <div className="glow-border relative rounded-[26px] border border-white/10 bg-brand-900/70 p-5 shadow-2xl backdrop-blur-xl">
+        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sage text-white">
+              <Sparkles className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-[13px] font-semibold text-cream">Asisten Politrack</p>
+              <p className="text-[11px] text-brand-400">Data internal + Wikipedia</p>
+            </div>
+          </div>
+          <span className="flex items-center gap-1.5 rounded-full bg-signal/10 px-2.5 py-1 text-[10.5px] font-semibold text-signal">
+            <span className="h-1.5 w-1.5 rounded-full bg-signal" /> Tanpa API berbayar
+          </span>
+        </div>
+
+        <div className="space-y-4 pt-5">
+          <div className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-sage px-4 py-2.5 text-[13.5px] text-white">
+            Siapa gubernur Jawa Timur?
+          </div>
+          <div className="max-w-[94%] space-y-3 rounded-2xl rounded-bl-md bg-white/[0.06] px-4 py-3 text-[13.5px] leading-relaxed text-brand-200">
+            <p>
+              <span className="font-semibold text-cream">{demo.name}</span> adalah {demo.title}
+              {demo.since ? ` sejak ${demo.since}` : ""}, diusung {demo.party}.
+            </p>
+            <Link
+              href={`/kandidat/${demo.slug}`}
+              className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] p-2.5 transition-colors hover:border-white/25"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={demo.photoUrl || createInitialAvatar(demo.name)}
+                onError={avatarFallback(demo.name)}
+                alt=""
+                className="h-11 w-11 rounded-lg bg-white/10 object-cover object-top"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-cream">{demo.name}</span>
+                <span className="block truncate text-[11.5px] text-brand-400">{demo.title}</span>
+              </span>
+              <ArrowRight className="h-4 w-4 text-brand-300" />
+            </Link>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10.5px] text-brand-300">
+                <Database className="h-3 w-3" /> Direktori pejabat
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10.5px] text-brand-300">
+                <Globe className="h-3 w-3" /> id.wikipedia.org
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 pl-1">
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-400" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-400" />
+            <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brand-400" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- map
+
+// Peta beranda: klik provinsi langsung membuka direktori yang sudah tersaring
+export function HomeMap({ provinceCounts }: { provinceCounts: Record<string, number> }) {
+  const router = useRouter();
+  return (
+    <IndonesiaMap
+      provinceCounts={provinceCounts}
+      onProvinceSelect={(province) => {
+        if (province) router.push(`/kandidat?provinsi=${encodeURIComponent(province)}`);
+      }}
+      className="overflow-hidden rounded-3xl border border-line bg-cream"
+    />
   );
 }

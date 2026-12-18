@@ -1,88 +1,102 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { ArrowUpRight } from "lucide-react";
 
-const mainFeatures = [
-  { label: "Cari Kandidat", href: "/kandidat" },
-  { label: "Cari Partai", href: "/partai" },
-  { label: "Bandingkan Kandidat", href: "/bandingkan" },
-  { label: "Asisten AI", href: "/asisten" },
+const columns = [
+  {
+    title: "Direktori",
+    links: [
+      { label: "Semua pejabat & kandidat", href: "/kandidat" },
+      { label: "Gubernur", href: "/kandidat?jabatan=gubernur" },
+      { label: "Bupati", href: "/kandidat?jabatan=bupati" },
+      { label: "Wali kota", href: "/kandidat?jabatan=wali_kota" },
+      { label: "Anggota DPR RI", href: "/kandidat?jabatan=anggota_dpr" },
+    ],
+  },
+  {
+    title: "Alat",
+    links: [
+      { label: "Tanya asisten", href: "/asisten" },
+      { label: "Bandingkan kandidat", href: "/bandingkan" },
+      { label: "Partai politik", href: "/partai" },
+      { label: "Kuis literasi", href: "/quiz" },
+    ],
+  },
+  {
+    title: "Belajar",
+    links: [
+      { label: "Isu strategis", href: "/isu" },
+      { label: "Panduan pemilu", href: "/pemilu-101" },
+      { label: "Artikel & glosarium", href: "/literasi" },
+    ],
+  },
 ];
 
-const literacyFeatures = [
-  { label: "Isu Strategis", href: "/isu" },
-  { label: "Panduan Pemilu", href: "/pemilu-101" },
-  { label: "Pusat Literasi", href: "/literasi" },
+const references = [
+  { label: "KPU RI", href: "https://www.kpu.go.id" },
+  { label: "DPR RI", href: "https://www.dpr.go.id" },
+  { label: "Wikipedia ID", href: "https://id.wikipedia.org" },
 ];
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="w-full mt-auto border-t border-line bg-brand-900 text-mist">
-      <div className="mx-auto flex max-w-7xl flex-col gap-10 px-4 py-14 sm:px-6 lg:flex-row lg:items-start lg:justify-between lg:px-8">
-        {/* Brand — kiri */}
-        <div className="max-w-sm space-y-4">
-          <div className="flex items-center gap-2.5">
-            <Image
-              src="/logo.svg"
-              alt="POLITRACK"
-              width={30}
-              height={30}
-              className="h-8 w-auto brightness-0 invert"
-            />
-            <div className="flex flex-col leading-none">
-              <span className="font-display text-xl text-cream tracking-tight">
-                POLITRACK
-              </span>
-              <span className="mt-0.5 text-[10px] uppercase tracking-[0.18em] text-mist/60">
-                Literasi · Rekam Jejak
-              </span>
+    <footer className="relative mt-auto w-full overflow-hidden bg-ink-glow text-brand-300">
+      <div className="relative mx-auto max-w-6xl px-4 pb-10 pt-16 sm:px-6">
+        <div className="grid gap-12 lg:grid-cols-[1.2fr_2fr]">
+          <div className="space-y-5">
+            <Link href="/" className="inline-flex items-center gap-2.5">
+              <Image src="/logo.svg" alt="" width={28} height={28} className="h-8 w-auto" />
+              <span className="font-display text-2xl font-semibold tracking-tight text-cream">Politrack</span>
+            </Link>
+            <p className="max-w-sm text-sm leading-relaxed text-brand-300">
+              Platform literasi politik untuk menelusuri rekam jejak pejabat dan kandidat —
+              netral, bersumber, dan terbuka untuk diperiksa ulang.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {references.map((ref) => (
+                <a
+                  key={ref.href}
+                  href={ref.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 px-3 py-1 text-xs text-brand-200 transition-colors hover:border-white/25 hover:text-cream"
+                >
+                  {ref.label}
+                  <ArrowUpRight className="h-3 w-3" aria-hidden />
+                </a>
+              ))}
             </div>
           </div>
-          <p className="text-sm leading-relaxed text-mist/80">
-            Platform literasi politik digital untuk menelusuri profil kandidat,
-            partai, isu strategis, dan panduan pemilu — netral, terverifikasi,
-            dan transparan.
-          </p>
-          <p className="text-xs text-mist/50">© 2026 POLITRACK · Mitschess</p>
+
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+            {columns.map((col) => (
+              <div key={col.title} className="space-y-4">
+                <h4 className="eyebrow text-signal/80">{col.title}</h4>
+                <ul className="space-y-2.5 text-sm">
+                  {col.links.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href} className="text-brand-300 transition-colors hover:text-cream">
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </div>
 
-        {/* Link lists — kanan */}
-        <div className="flex flex-wrap gap-12 sm:gap-16 lg:gap-20 lg:pt-1">
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.16em] text-gold">
-              Fitur Utama
-            </h4>
-            <ul className="space-y-2.5 text-sm">
-              {mainFeatures.map((item) => (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className="transition-colors hover:text-cream"
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <p
+          aria-hidden
+          className="pointer-events-none mt-16 select-none font-display text-[22vw] font-semibold leading-[0.8] tracking-tighter text-white/[0.04] sm:text-[15vw] lg:text-[12rem]"
+        >
+          Politrack
+        </p>
 
-          <div className="space-y-3">
-            <h4 className="text-xs font-semibold uppercase tracking-[0.16em] text-gold">
-              Literasi & Edukasi
-            </h4>
-            <ul className="space-y-2.5 text-sm">
-              {literacyFeatures.map((item) => (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    className="transition-colors hover:text-cream"
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <div className="mt-6 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-brand-400 sm:flex-row sm:items-center sm:justify-between">
+          <p>© 2026 Politrack · Mitschess · Literasi UNEJ</p>
+          <p>Tidak berafiliasi dengan partai atau kandidat mana pun.</p>
         </div>
       </div>
     </footer>

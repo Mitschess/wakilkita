@@ -1,769 +1,371 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import AnimatedContent from "@/components/AnimatedContent";
-import FadeContent from "@/components/FadeContent";
-import ImagePlaceholder from "@/components/literacy/ImagePlaceholder";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  Hand,
+  Megaphone,
+  MessageCircleQuestion,
+  Scale,
+  ScanSearch,
+} from "lucide-react";
 import SimulasiTPS from "@/components/literacy/SimulasiTPS";
 import { antiHoaxTips } from "@/lib/data/issues";
-import {
-  BijakShell,
-  BijakCrumb,
-  BijakLabel,
-  BijakCard,
-  BijakStepBadge,
-} from "@/components/literacy/BijakChrome";
+import { Card, Container, PageHeader, Tabs, buttonClass, cx } from "@/components/ui/kit";
 
-// Inline SVG Icon Helpers
-function IconExternalLink({ className = "h-3.5 w-3.5" }: { className?: string }) {
+type TabId = "panduan" | "simulasi" | "hoaks" | "faq";
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: "panduan", label: "Langkah memilih" },
+  { id: "simulasi", label: "Simulasi TPS" },
+  { id: "hoaks", label: "Anti-hoaks" },
+  { id: "faq", label: "FAQ merantau" },
+];
+
+type Step = {
+  title: string;
+  body: string;
+  image: string;
+  extra?: React.ReactNode;
+  actions: { label: string; href?: string; tab?: TabId; external?: boolean; primary?: boolean }[];
+};
+
+const STEPS: Step[] = [
+  {
+    title: "Pastikan kamu terdaftar di DPT",
+    body: "Cek Daftar Pemilih Tetap memakai NIK. Catat kabupaten/kota dan kecamatan tempatmu terdaftar — ini menentukan daerah pemilihanmu.",
+    image: "/images/assets/cek_dpt.png",
+    actions: [{ label: "Cek DPT online", href: "https://cekdptonline.kpu.go.id/", external: true, primary: true }],
+  },
+  {
+    title: "Kenali daerah pemilihan (dapil)",
+    body: "Dapil menentukan siapa saja calon yang muncul di surat suaramu. Tiap jenis pemilihan punya dasar wilayah yang berbeda:",
+    image: "/images/assets/dapil.png",
+    extra: (
+      <dl className="grid gap-2 sm:grid-cols-2">
+        {[
+          ["DPR RI", "Gabungan kabupaten/kota"],
+          ["DPRD provinsi", "Gabungan kabupaten/kota"],
+          ["DPRD kab/kota", "Gabungan kecamatan"],
+          ["DPD", "Satu provinsi"],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-2xl border border-line bg-white px-4 py-3">
+            <dt className="text-[13px] font-semibold text-ink">{k}</dt>
+            <dd className="text-[12.5px] text-ink-muted">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    ),
+    actions: [{ label: "Lihat wakil per dapil", href: "/kandidat?jabatan=anggota_dpr", primary: true }],
+  },
+  {
+    title: "Pelajari calon yang bisa kamu pilih",
+    body: "Bandingkan rekam jejak, partai, dan program para calon di dapilmu. Gunakan sumber resmi KPU dan periksa ulang klaim kampanye.",
+    image: "/images/assets/list_caleg.png",
+    actions: [
+      { label: "Info Pemilu KPU", href: "https://infopemilu.kpu.go.id/", external: true, primary: true },
+      { label: "Bandingkan profil", href: "/bandingkan" },
+    ],
+  },
+  {
+    title: "Datang ke TPS dan mencoblos dengan sah",
+    body: "Bawa KTP-el dan undangan (C6). Coblos satu kali di dalam kotak calon atau partai — coblosan di luar kotak bisa membuat suara tidak sah.",
+    image: "/images/assets/hari_pemilu.png",
+    actions: [{ label: "Coba simulasi TPS", tab: "simulasi", primary: true }],
+  },
+  {
+    title: "Merantau? Urus pindah memilih",
+    body: "Di luar kota saat hari pemungutan suara? Kamu tetap bisa memilih lewat prosedur pindah memilih (formulir A5) sebelum batas waktunya.",
+    image: "/images/assets/merantau.png",
+    actions: [{ label: "Baca FAQ merantau", tab: "faq", primary: true }],
+  },
+];
+
+const TIP_ICONS = [Hand, ScanSearch, Scale, MessageCircleQuestion, Megaphone];
+
+const FAQ = [
+  {
+    q: "Apakah saya bisa memilih jika sedang di luar kota?",
+    a: "Bisa. Urus surat pindah memilih (formulir A5) di PPS/KPU kabupaten/kota asal atau tujuan sebelum batas waktu yang ditetapkan KPU.",
+  },
+  {
+    q: "Surat suara apa yang saya dapat jika pindah memilih?",
+    a: "Tergantung jarak pindahmu. Pindah antarprovinsi biasanya hanya mendapat surat suara presiden–wakil presiden; pindah antarkabupaten/kota dalam satu provinsi mendapat surat suara presiden dan DPD. Rincian terbaru selalu mengikuti peraturan KPU.",
+  },
+  {
+    q: "Apa syarat mengurus pindah memilih?",
+    a: "KTP-el atau KK, ditambah bukti alasan pindah — misalnya surat tugas kerja, surat keterangan aktif kuliah, atau surat rawat inap.",
+  },
+  {
+    q: "Bagaimana jika saya bekerja atau kuliah di luar negeri?",
+    a: "Daftar melalui PPLN di kedutaan/konsulat setempat untuk memilih di TPS luar negeri, kotak suara keliling, atau lewat pos.",
+  },
+];
+
+function Illustration({ src, alt, className }: { src: string; alt: string; className?: string }) {
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-    </svg>
+    <div className={cx("relative overflow-hidden rounded-[22px] bg-gradient-to-br from-gold-50 to-cream", className)}>
+      <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 320px, 90vw" className="object-contain p-4" />
+    </div>
   );
 }
-
-function IconArrowRight({ className = "h-3.5 w-3.5" }: { className?: string }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>
-    </svg>
-  );
-}
-
-function IconCheckCircle({ className = "h-4 w-4" }: { className?: string }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
-    </svg>
-  );
-}
-
-function IconHelpCircle({ className = "h-5 w-5" }: { className?: string }) {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-      <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>
-    </svg>
-  );
-}
-
-type TabId = "101" | "simulasi" | "hoax" | "faq";
 
 export default function Pemilu101Page() {
-  const [activeTab, setActiveTab] = useState<TabId>("101");
-  const [knowledgeLevel, setKnowledgeLevel] = useState<"baru" | "paham" | null>(null);
+  const [tab, setTab] = useState<TabId>("panduan");
+  const go = (t: TabId) => {
+    setTab(t);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
-    <BijakShell>
-      <div className="mx-auto max-w-5xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
-        {/* Navigation Breadcrumb */}
-        <BijakCrumb
-          items={[
-            { label: "Beranda", href: "/" },
-            { label: "Panduan Pemilu" },
-          ]}
-        />
-
-        {/* HERO SECTION */}
-        <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-          <div className="space-y-4 lg:col-span-7">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-sage px-2.5 py-1 text-[11px] font-bold tracking-wider text-brand-900 uppercase">
-                Panduan Pemilu
-              </span>
-              <span className="rounded-md bg-gold-400/30 px-2.5 py-1 text-[11px] font-bold text-brand-900">
-                Baru!
-              </span>
-            </div>
-            
-            <h1 className="font-display text-4xl font-extrabold tracking-tight text-brand-800 sm:text-5xl lg:text-6xl leading-[1.05]">
-              PANDUAN PEMILU
-            </h1>
-
-            <p className="text-base sm:text-lg text-ink-soft leading-relaxed max-w-xl">
-              Sebuah crash course singkat untuk lebih memahami pemilu, lembaga negara, dan partai politik menjelang Pemilu.
-            </p>
+    <div className="min-h-screen pb-20">
+      <PageHeader
+        crumbs={[{ label: "Beranda", href: "/" }, { label: "Panduan pemilu" }]}
+        eyebrow="Pemilu 101"
+        title={
+          <>
+            Dari nol sampai <em className="text-sage">bilik suara</em>.
+          </>
+        }
+        description="Kursus kilat memahami pemilu: cek DPT, kenali dapil, pelajari calon, lalu mencoblos dengan sah — plus cara menangkal hoaks."
+        aside={
+          <div className="relative hidden h-[220px] w-[300px] lg:block">
+            <Image src="/images/assets/pemilih-muda-perempuan.png" alt="" fill sizes="300px" className="object-contain" priority />
           </div>
+        }
+      >
+        <Tabs items={TABS} value={tab} onChange={setTab} />
+      </PageHeader>
 
-          {/* Hero Image Slot */}
-          <div className="lg:col-span-5 flex justify-center">
-            <ImagePlaceholder
-              src="/images/assets/pemilih-muda-perempuan.png"
-              alt="Hero Panduan Pemilu"
-              label="Gambar Banner Hero Panduan Pemilu"
-              aspectRatio="aspect-[4/3]"
-              className="w-full"
-            />
-          </div>
-        </div>
-
-        {/* TABS NAVIGATION */}
-        <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-line bg-white p-1.5 shadow-2xs sm:grid-cols-4">
-          {[
-            { id: "101", label: "Panduan Lengkap" },
-            { id: "simulasi", label: "Simulasi TPS" },
-            { id: "hoax", label: "Pause Dulu (Anti-Hoax)" },
-            { id: "faq", label: "FAQ Merantau" },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as TabId)}
-              className={`flex w-full items-center justify-center rounded-xl px-3 py-2.5 text-center text-sm font-bold transition ${
-                activeTab === tab.id
-                  ? "bg-brand-800 text-cream shadow-2xs"
-                  : "text-ink-soft hover:bg-brand-50 hover:text-ink"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* TAB 1: MAIN PEMILU 101 GUIDE */}
-        {activeTab === "101" && (
-          <div className="space-y-12">
-            {/* SECTION 1: SEJAUH MANA KAMU PAHAM? */}
-            <section className="space-y-6">
-              <div className="flex items-start gap-4">
-                <BijakStepBadge step={1} />
-                <div className="space-y-1 pt-1">
-                  <h2 className="font-display text-2xl font-bold text-brand-800 sm:text-3xl">
-                    Mau tahu sejauh mana kamu paham tentang Pemilu?
-                  </h2>
-                  <p className="text-sm text-ink-soft">
-                    Pilih kondisi yang paling menggambarkan pengetahuan kamu saat ini:
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid gap-6 md:grid-cols-2">
-                {/* Option A: Belum Paham */}
-                <BijakCard
-                  tint={knowledgeLevel === "baru" ? "navy" : "paper"}
-                  className={`relative flex flex-col justify-between overflow-hidden p-6 sm:p-8 transition-all ${
-                    knowledgeLevel === "baru" ? "ring-2 ring-brand-800" : "hover:border-sage/40"
-                  }`}
-                >
-                  <div className="space-y-4">
-                    {/* Image Slot for Card A */}
-                    <ImagePlaceholder
-                      src="/images/assets/bingung.png"
-                      alt="Gambar Belum Paham Pemilu"
-                      label="Gambar Slot: Masih Pemula"
-                      aspectRatio="h-40"
-                    />
-
-                    <h3 className="font-display text-xl font-bold text-brand-800">
-                      Masih belum tahu apa-apa
-                    </h3>
-                    <p className="text-sm text-ink-soft leading-relaxed">
-                      Gapapa banget! Yuk belajar bareng tentang apa, siapa yang bakal dipilih dan kenapa kita harus memilih di Pemilu nanti!
-                    </p>
-                  </div>
-
-                  <div className="mt-6 pt-4 border-t border-line/60 flex items-center justify-between">
-                    <button
-                      onClick={() => {
-                        setKnowledgeLevel("baru");
-                        const el = document.getElementById("langkah-pemilu");
-                        el?.scrollIntoView({ behavior: "smooth" });
-                      }}
-                      className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-5 py-2.5 text-xs font-bold text-cream transition hover:bg-brand-700"
-                    >
-                      <span>Ngapain sih di Pemilu?</span>
-                      <IconArrowRight />
-                    </button>
-                    {knowledgeLevel === "baru" && (
-                      <span className="text-xs font-bold text-sage flex items-center gap-1">
-                        <IconCheckCircle /> Terpilih
-                      </span>
-                    )}
-                  </div>
-                </BijakCard>
-
-                {/* Option B: Lumayan Paham */}
-                <BijakCard
-                  tint={knowledgeLevel === "paham" ? "teal" : "paper"}
-                  className={`relative flex flex-col justify-between overflow-hidden p-6 sm:p-8 transition-all ${
-                    knowledgeLevel === "paham" ? "ring-2 ring-brand-800" : "hover:border-sage/40"
-                  }`}
-                >
-                  <div className="space-y-4">
-                    {/* Image Slot for Card B */}
-                    <ImagePlaceholder
-                      src="/images/assets/tahu.png"
-                      alt="Gambar Lumayan Paham"
-                      label="Gambar Slot: Udah Paham"
-                      aspectRatio="h-40"
-                    />
-
-                    <h3 className="font-display text-xl font-bold text-brand-800">
-                      Udah lumayan paham!
-                    </h3>
-                    <p className="text-sm text-ink-soft leading-relaxed">
-                      Biar tambah naik level, nih pelajari gimana caranya kamu bisa terhindar dari Hoax & Misinformasi menjelang Pemilu!
-                    </p>
-                  </div>
-
-                  <div className="mt-6 pt-4 border-t border-line/60 flex items-center justify-between">
-                    <button
-                      onClick={() => {
-                        setKnowledgeLevel("paham");
-                        setActiveTab("hoax");
-                      }}
-                      className="inline-flex items-center gap-2 rounded-full border border-brand-800 bg-white px-5 py-2.5 text-xs font-bold text-brand-800 transition hover:bg-brand-50"
-                    >
-                      <span>Kepoin "Pause Dulu"</span>
-                      <IconArrowRight />
-                    </button>
-                    {knowledgeLevel === "paham" && (
-                      <span className="text-xs font-bold text-sage flex items-center gap-1">
-                        <IconCheckCircle /> Terpilih
-                      </span>
-                    )}
-                  </div>
-                </BijakCard>
-              </div>
-            </section>
-
-            {/* HIGHLIGHT BANNER: SIMULASI HARI PEMILU */}
-            <BijakCard tint="navy" className="overflow-hidden p-6 sm:p-8 relative">
-              <div className="grid gap-6 md:grid-cols-12 md:items-center">
-                <div className="space-y-4 md:col-span-7">
-                  <BijakLabel variant="teal">Interaktif</BijakLabel>
-                  <h2 className="font-display text-2xl font-bold text-brand-800 sm:text-3xl">
-                    SIMULASI HARI PEMILU!
-                  </h2>
-                  <p className="text-sm text-ink-soft leading-relaxed">
-                    Rasakan pengalaman datang ke TPS, verifikasi data KTP, memilih calon di bilik suara, dan menyelupkan jari ke tinta.
-                  </p>
-                  <button
-                    onClick={() => setActiveTab("simulasi")}
-                    className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-6 py-3 text-sm font-bold text-cream shadow-md transition hover:bg-brand-700 hover:scale-105"
-                  >
-                    <span>Cobain Simulasi Pemilu</span>
-                    <IconArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
-
-                {/* Image Slot for Highlight Banner */}
-                <div className="md:col-span-5">
-                  <ImagePlaceholder
-                    src="/images/assets/simulasi_TPS.png"
-                    alt="Simulasi TPS"
-                    label="Gambar Slot: Simulasi TPS"
-                    aspectRatio="aspect-[4/3]"
-                    className="w-full"
-                  />
-                </div>
-              </div>
-            </BijakCard>
-
-            {/* SECTION 2: LANGKAH PEMILU (GUIDED STEPS 1 - 5) */}
-            <section id="langkah-pemilu" className="space-y-6">
-              <div className="flex items-start gap-4">
-                <BijakStepBadge step={2} />
-                <div className="space-y-1 pt-1">
-                  <h2 className="font-display text-2xl font-bold text-brand-800 sm:text-3xl">
-                    Kalau udah siap, ikuti langkah-langkah ini
-                  </h2>
-                  <p className="text-sm text-ink-soft">
-                    Panduan teknis dan persiapan menjadi pemilih cerdas
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-6">
-                {/* STEP 1: CEK DPT */}
-                <AnimatedContent distance={15} duration={0.4}>
-                  <BijakCard tint="paper" className="p-6 sm:p-8 space-y-6">
-                    <div className="grid gap-6 md:grid-cols-12 md:items-center">
-                      <div className="space-y-4 md:col-span-8">
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-800 text-xs font-bold text-cream">
-                            01
-                          </span>
-                          <span className="text-xs font-bold text-sage uppercase tracking-wider">Langkah Pertama</span>
-                        </div>
-                        <h3 className="font-display text-xl font-bold text-brand-800 sm:text-2xl">
-                          Pastikan kamu terdaftar sebagai Daftar Pemilih Tetap (DPT)
-                        </h3>
-                        <p className="text-sm text-ink-soft leading-relaxed">
-                          Gunakan NIK atau Nomor Paspor untuk cek DPT kamu, dan jangan lupa catat nama Kabupaten/Kota serta kecamatan yang terdaftar (ini berguna untuk cari dapil!)
-                        </p>
-                        <div className="pt-2">
-                          <a
-                            href="https://cekdptonline.kpu.go.id/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-5 py-2.5 text-xs font-bold text-cream transition hover:bg-brand-700"
-                          >
-                            <span>Cek DPT Online</span>
-                            <IconExternalLink />
-                          </a>
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-4">
-                        <ImagePlaceholder
-                          src="/images/assets/cek_dpt.png"
-                          alt="Cek DPT Online"
-                          label="Gambar Step 1: Cek DPT"
-                          aspectRatio="aspect-[4/3]"
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-                  </BijakCard>
-                </AnimatedContent>
-
-                {/* STEP 2: DAPIL */}
-                <AnimatedContent distance={15} duration={0.4} delay={0.1}>
-                  <BijakCard tint="teal" className="p-6 sm:p-8 space-y-6">
-                    <div className="grid gap-6 md:grid-cols-12 md:items-center">
-                      <div className="space-y-4 md:col-span-8">
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-800 text-xs font-bold text-cream">
-                            02
-                          </span>
-                          <span className="text-xs font-bold text-brand-800 uppercase tracking-wider">Langkah Kedua</span>
-                        </div>
-                        <h3 className="font-display text-xl font-bold text-brand-800 sm:text-2xl">
-                          Cari tahu lokasi Daerah Pemilihan (Dapil) kamu
-                        </h3>
-                        <p className="text-sm text-ink-soft leading-relaxed">
-                          Mengetahui lokasi dapil membantu kamu mencari informasi caleg (calon legislatif) yang nanti bisa kamu pilih:
-                        </p>
-
-                        <div className="grid gap-2.5 sm:grid-cols-2">
-                          <div className="rounded-xl border border-line bg-white p-3.5">
-                            <span className="text-xs font-bold text-brand-800 flex items-center gap-1.5">
-                              DPR RI
-                            </span>
-                            <p className="mt-1 text-xs text-ink-soft">Berdasarkan Kota/Kabupaten</p>
-                          </div>
-                          <div className="rounded-xl border border-line bg-white p-3.5">
-                            <span className="text-xs font-bold text-brand-800 flex items-center gap-1.5">
-                              DPRD Provinsi
-                            </span>
-                            <p className="mt-1 text-xs text-ink-soft">Berdasarkan Kabupaten/Kota</p>
-                          </div>
-                          <div className="rounded-xl border border-line bg-white p-3.5">
-                            <span className="text-xs font-bold text-brand-800 flex items-center gap-1.5">
-                              DPRD Kota/Kab
-                            </span>
-                            <p className="mt-1 text-xs text-ink-soft">Berdasarkan Kecamatan/Kelurahan</p>
-                          </div>
-                          <div className="rounded-xl border border-line bg-white p-3.5">
-                            <span className="text-xs font-bold text-brand-800 flex items-center gap-1.5">
-                              DPD
-                            </span>
-                            <p className="mt-1 text-xs text-ink-soft">Berdasarkan Daerah Provinsi</p>
-                          </div>
-                        </div>
-
-                        <div className="pt-2">
-                          <a
-                            href="https://docs.google.com/spreadsheets/d/1HIuSmuDMgPbzhF0SPGqlAfVrsEIXtrApBZzD6u0drmc/edit?usp=sharing"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-full border border-brand-800 bg-white px-5 py-2.5 text-xs font-bold text-brand-800 transition hover:bg-brand-50"
-                          >
-                            <span>Cek Lokasi Dapil</span>
-                            <IconExternalLink />
-                          </a>
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-4">
-                        <ImagePlaceholder
-                          src="/images/assets/dapil.png"
-                          alt="Cari Lokasi Dapil"
-                          label="Gambar Step 2: Cek Dapil"
-                          aspectRatio="aspect-[4/3]"
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-                  </BijakCard>
-                </AnimatedContent>
-
-                {/* STEP 3: CEK CALEG */}
-                <AnimatedContent distance={15} duration={0.4} delay={0.15}>
-                  <BijakCard tint="paper" className="p-6 sm:p-8 space-y-6">
-                    <div className="grid gap-6 md:grid-cols-12 md:items-center">
-                      <div className="space-y-4 md:col-span-8">
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-800 text-xs font-bold text-cream">
-                            03
-                          </span>
-                          <span className="text-xs font-bold text-sage uppercase tracking-wider">Langkah Ketiga</span>
-                        </div>
-                        <h3 className="font-display text-xl font-bold text-brand-800 sm:text-2xl">
-                          Cek list Calon Legislatif (Caleg) yang kamu bisa pilih
-                        </h3>
-                        <p className="text-sm text-ink-soft leading-relaxed">
-                          Klik link di bawah ini, lalu masukkan Dapil kamu untuk cek caleg siapa saja yang terdaftar di wilayahmu.
-                        </p>
-                        <div className="flex flex-wrap gap-3 pt-2">
-                          <a
-                            href="https://goodkind.id/pemilu?mode=simulasi"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-5 py-2.5 text-xs font-bold text-cream transition hover:bg-brand-700"
-                          >
-                            <span>Cek List Caleg (Goodkind)</span>
-                            <IconExternalLink />
-                          </a>
-                          <a
-                            href="https://infopemilu.kpu.go.id/"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-4 py-2.5 text-xs font-bold text-ink-soft hover:bg-brand-50"
-                          >
-                            <span>Info KPU RI</span>
-                            <IconExternalLink />
-                          </a>
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-4">
-                        <ImagePlaceholder
-                          src="/images/assets/list_caleg.png"
-                          alt="Cek List Caleg"
-                          label="Gambar Step 3: List Caleg"
-                          aspectRatio="aspect-[4/3]"
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-                  </BijakCard>
-                </AnimatedContent>
-
-                {/* STEP 4: SIAP KE TPS */}
-                <AnimatedContent distance={15} duration={0.4} delay={0.2}>
-                  <BijakCard tint="navy" className="p-6 sm:p-8 space-y-6">
-                    <div className="grid gap-6 md:grid-cols-12 md:items-center">
-                      <div className="space-y-4 md:col-span-8">
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-800 text-xs font-bold text-cream">
-                            04
-                          </span>
-                          <span className="text-xs font-bold text-sage uppercase tracking-wider">Langkah Keempat</span>
-                        </div>
-                        <h3 className="font-display text-xl font-bold text-brand-800 sm:text-2xl">
-                          Kamu udah siap datang ke TPS!
-                        </h3>
-                        <p className="text-sm text-ink-soft leading-relaxed">
-                          Eits… tapi ternyata di TPS kita gak bisa asal nyoblos 😢. Kita juga harus belajar cara nyoblos yang sah gimana sih?
-                        </p>
-                        <div className="pt-2">
-                          <button
-                            onClick={() => setActiveTab("simulasi")}
-                            className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-5 py-2.5 text-xs font-bold text-cream transition hover:bg-brand-700"
-                          >
-                            <span>Pelajari Tata Cara Nyoblos Sah</span>
-                            <IconArrowRight />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-4">
-                        <ImagePlaceholder
-                          src="/images/assets/hari_pemilu.png"
-                          alt="Siap Ke TPS"
-                          label="Gambar Step 4: Hari Pemilu"
-                          aspectRatio="aspect-[4/3]"
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-                  </BijakCard>
-                </AnimatedContent>
-
-                {/* STEP 5: MERANTAU FAQ */}
-                <AnimatedContent distance={15} duration={0.4} delay={0.25}>
-                  <BijakCard tint="paper" className="p-6 sm:p-8 space-y-6">
-                    <div className="grid gap-6 md:grid-cols-12 md:items-center">
-                      <div className="space-y-4 md:col-span-8">
-                        <div className="flex items-center gap-2">
-                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-800 text-xs font-bold text-cream">
-                            05
-                          </span>
-                          <span className="text-xs font-bold text-sage uppercase tracking-wider">Langkah Kelima</span>
-                        </div>
-                        <h3 className="font-display text-xl font-bold text-brand-800 sm:text-2xl">
-                          Sedang merantau? Baca FAQ seputar Pemilu disini
-                        </h3>
-                        <p className="text-sm text-ink-soft leading-relaxed">
-                          Jangan khawatir, kalau kamu sedang di luar kota atau luar negeri, kamu masih bisa memilih dengan mengikuti prosedur pindah memilih (Form A5)!
-                        </p>
-                        <div className="pt-2">
-                          <button
-                            onClick={() => setActiveTab("faq")}
-                            className="inline-flex items-center gap-2 rounded-full border border-brand-800 bg-white px-5 py-2.5 text-xs font-bold text-brand-800 transition hover:bg-brand-50"
-                          >
-                            <span>Baca FAQ Merantau</span>
-                            <IconArrowRight />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="md:col-span-4">
-                        <ImagePlaceholder
-                          src="/images/assets/merantau.png"
-                          alt="FAQ Merantau"
-                          label="Gambar Step 5: FAQ Merantau"
-                          aspectRatio="aspect-[4/3]"
-                          className="w-full"
-                        />
-                      </div>
-                    </div>
-                  </BijakCard>
-                </AnimatedContent>
-              </div>
-            </section>
-
-            {/* SECTION 3: LEMBAGA NEGARA & PERAN POLITIK */}
-            <section className="space-y-6">
-              <div className="flex items-start gap-4">
-                <BijakStepBadge step={3} />
-                <div className="space-y-1 pt-1">
-                  <h2 className="font-display text-2xl font-bold text-brand-800 sm:text-3xl">
-                    Terakhir! Pelajari lebih lanjut peran & fungsi lembaga negara
-                  </h2>
-                  <p className="text-sm text-ink-soft">
-                    Karena mengurus negara itu kerja kelompok, kamu juga harus paham siapa aja yang akan terlibat di dalamnya
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid gap-6 md:grid-cols-3">
-                {/* Article 1: Partai Politik */}
-                <BijakCard tint="paper" className="flex h-full flex-col justify-between p-6 transition hover:shadow-md">
-                  <div className="space-y-4">
-                    <ImagePlaceholder
-                      src="/images/assets/kandidat-kepala-daerah.png"
-                      alt="Partai Politik"
-                      label="Gambar Artikel: Partai Politik"
-                      aspectRatio="aspect-[16/10]"
-                      className="w-full"
-                    />
-                    <BijakLabel variant="teal">Partai Politik</BijakLabel>
-                    <h3 className="font-display text-lg font-bold text-brand-800 leading-snug">
-                      Sebenernya Partai Politik itu ngapain sih?
-                    </h3>
-                    <p className="text-xs text-ink-soft leading-relaxed">
-                      Memahami peran partai politik dalam menyerap aspirasi rakyat, kaderisasi kepemimpinan, dan penyusunan kebijakan publik.
-                    </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-line/60">
-                    <Link
-                      href="/kandidat"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-800 hover:text-sage transition"
-                    >
-                      <span>Pelajari Partai Politik</span>
-                      <IconArrowRight />
-                    </Link>
-                  </div>
-                </BijakCard>
-
-                {/* Article 2: Tugas Presiden */}
-                <BijakCard tint="paper" className="flex h-full flex-col justify-between p-6 transition hover:shadow-md">
-                  <div className="space-y-4">
-                    <ImagePlaceholder
-                      src="/images/assets/kandidat-legislatif.png"
-                      alt="Tugas Presiden"
-                      label="Gambar Artikel: Tugas Presiden"
-                      aspectRatio="aspect-[16/10]"
-                      className="w-full"
-                    />
-                    <BijakLabel>Eksekutif</BijakLabel>
-                    <h3 className="font-display text-lg font-bold text-brand-800 leading-snug">
-                      Apa sih tugas Presiden & Wakil Presiden?
-                    </h3>
-                    <p className="text-xs text-ink-soft leading-relaxed">
-                      Pelajari kewenangan eksekutif, pelaksanaan undang-undang, serta batas-batas wewenang kepala negara dan kepala pemerintahan.
-                    </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-line/60">
-                    <Link
-                      href="/kandidat"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-800 hover:text-sage transition"
-                    >
-                      <span>Pelajari Tugas Presiden</span>
-                      <IconArrowRight />
-                    </Link>
-                  </div>
-                </BijakCard>
-
-                {/* Article 3: Tugas Legislatif */}
-                <BijakCard tint="paper" className="flex h-full flex-col justify-between p-6 transition hover:shadow-md">
-                  <div className="space-y-4">
-                    <ImagePlaceholder
-                      src="/images/assets/kandidat_perempuan.png"
-                      alt="Tugas Legislatif"
-                      label="Gambar Artikel: Tugas Legislatif"
-                      aspectRatio="aspect-[16/10]"
-                      className="w-full"
-                    />
-                    <BijakLabel variant="teal">Legislatif (DPR/DPD)</BijakLabel>
-                    <h3 className="font-display text-lg font-bold text-brand-800 leading-snug">
-                      Apa sih tugas lembaga Legislatif?
-                    </h3>
-                    <p className="text-xs text-ink-soft leading-relaxed">
-                      Fungsi pembuatan UU (legislasi), penyusunan anggaran (budgeting), dan pengawasan kinerja pemerintah.
-                    </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-line/60">
-                    <Link
-                      href="/literasi"
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-800 hover:text-sage transition"
-                    >
-                      <span>Pelajari Tugas Legislatif</span>
-                      <IconArrowRight />
-                    </Link>
-                  </div>
-                </BijakCard>
-              </div>
-            </section>
-          </div>
-        )}
-
-        {/* TAB 2: INTERACTIVE SIMULASI TPS */}
-        {activeTab === "simulasi" && (
-          <FadeContent duration={400}>
-            <SimulasiTPS />
-          </FadeContent>
-        )}
-
-        {/* TAB 3: PAUSE DULU (ANTI-HOAX) */}
-        {activeTab === "hoax" && (
-          <FadeContent duration={400} className="space-y-6">
-            <BijakCard tint="navy" className="p-6 sm:p-8 space-y-4">
-              <BijakLabel variant="teal">Edukasi Media</BijakLabel>
-              <h2 className="font-display text-2xl font-bold text-brand-800 sm:text-3xl">
-                Pause Dulu: 5 Kebiasaan Menangkal Hoax & Misinformasi
-              </h2>
-              <p className="text-sm text-ink-soft leading-relaxed max-w-2xl">
-                Informasi politik bergerak dengan sangat cepat di media sosial. Sebelum emosi dan buru-buru menyebarkan berita, terapkan 5 kebiasaan dasar ini:
-              </p>
-            </BijakCard>
-
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {antiHoaxTips.map((tip, idx) => (
-                <BijakCard
-                  key={tip.id}
-                  tint={idx % 2 === 0 ? "paper" : "teal"}
-                  className="p-6 space-y-3 flex flex-col justify-between"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-2xl">{tip.icon}</span>
-                      <span className="text-xs font-bold text-sage font-display">0{idx + 1}</span>
-                    </div>
-                    <h3 className="font-display text-base font-bold text-brand-800 leading-snug">
-                      {tip.title}
-                    </h3>
-                    <p className="text-xs text-ink-soft leading-relaxed">
-                      {tip.description}
-                    </p>
-                  </div>
-
-                  {/* Image Placeholder for Hoax Tip */}
-                  <ImagePlaceholder
-                    src=""
-                    alt={tip.title}
-                    label={`Gambar Tip: 0${idx + 1}`}
-                    aspectRatio="h-28"
-                    className="mt-4"
-                  />
-                </BijakCard>
-              ))}
-            </div>
-
-            <BijakCard tint="paper" className="p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="space-y-1">
-                <h4 className="font-display text-base font-bold text-brand-800">
-                  Temukan Informasi Mencurigakan?
-                </h4>
-                <p className="text-xs text-ink-soft">
-                  Lakukan penelusuran fakta independen melalui situs resmi TurnBackHoax & CekFakta.
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <a
-                  href="https://turnbackhoax.id"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-brand-800 px-4 py-2 text-xs font-bold text-cream hover:bg-brand-700"
-                >
-                  <span>TurnBackHoax</span>
-                  <IconExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            </BijakCard>
-          </FadeContent>
-        )}
-
-        {/* TAB 4: FAQ MERANTAU */}
-        {activeTab === "faq" && (
-          <FadeContent duration={400} className="space-y-6">
-            <BijakCard tint="paper" className="p-6 sm:p-8 space-y-6">
-              <div className="border-b border-line pb-4">
-                <BijakLabel variant="teal">Prosedur Merantau (Form A5)</BijakLabel>
-                <h2 className="mt-2 font-display text-2xl font-bold text-brand-800 sm:text-3xl">
-                  FAQ Pemilih Di Luar Domisili (Merantau)
-                </h2>
-                <p className="mt-1 text-sm text-ink-soft">
-                  Informasi lengkap bagi pemilih yang sedang berada di luar daerah asal pada hari pencoblosan.
-                </p>
-              </div>
-
-              <div className="space-y-4">
+      <Container className="py-10">
+        <div key={tab} className="animate-fade-in">
+          {tab === "panduan" && (
+            <div className="space-y-16">
+              {/* Titik mulai */}
+              <section className="grid gap-4 md:grid-cols-2">
                 {[
                   {
-                    q: "Apakah saya bisa memilih jika sedang di luar kota / luar domisili?",
-                    a: "Bisa! Kamu perlu mengurus Surat Pindah Memilih (Formulir A5 / Form Pindah Memilih) di KPU Kabupaten/Kota atau PPS/PPK domisili asal maupun domisili tujuan sebelum batas waktu yang ditentukan KPU.",
+                    img: "/images/assets/bingung.png",
+                    title: "Masih bingung soal pemilu",
+                    body: "Tenang. Mulai dari lima langkah dasar di bawah — siapa yang dipilih, di mana, dan bagaimana.",
+                    cta: "Mulai dari langkah 1",
+                    onClick: () => document.getElementById("langkah")?.scrollIntoView({ behavior: "smooth" }),
                   },
                   {
-                    q: "Surat suara apa saja yang akan saya dapatkan jika pindah memilih?",
-                    a: "Tergantung lokasi pindahmu! Jika pindah antar provinsi, kamu hanya mendapatkan 1 surat suara (Presiden & Wapres). Jika pindah antar kabupaten/kota dalam 1 provinsi, kamu mendapatkan surat suara Presiden dan DPD.",
+                    img: "/images/assets/tahu.png",
+                    title: "Sudah lumayan paham",
+                    body: "Naik level: latih kebiasaan memeriksa informasi sebelum membagikannya menjelang pemilu.",
+                    cta: "Ke panduan anti-hoaks",
+                    onClick: () => go("hoaks"),
                   },
-                  {
-                    q: "Apa saja syarat untuk mengurus Pindah Memilih?",
-                    a: "1. KTP-el / KK, 2. Bukti pendukung alasan pindah (misal: Surat Tugas kerja, Surat Aktif Kuliah/KTP Mahasiswa, atau Surat Rawat Inap Rumah Sakit).",
-                  },
-                  {
-                    q: "Bagaimana jika saya bekerja/kuliah di luar negeri?",
-                    a: "Kamu bisa mendaftar lewat PPLN (Panitia Pemilihan Luar Negeri) di Kedutaan Besar / KRI setempat untuk memilih melalui TPS Luar Negeri, Kotak Suara Keliling (KSK), atau Pos.",
-                  },
-                ].map((faq, idx) => (
-                  <div key={idx} className="rounded-2xl border border-line bg-brand-50/50 p-5 space-y-2">
-                    <h3 className="font-display text-base font-bold text-brand-800 flex items-start gap-2">
-                      <IconHelpCircle />
-                      <span>{faq.q}</span>
-                    </h3>
-                    <p className="text-sm text-ink-soft leading-relaxed pl-7">
-                      {faq.a}
+                ].map((c) => (
+                  <Card key={c.title} className="grid items-center gap-5 p-5 sm:grid-cols-[160px_1fr]">
+                    <Illustration src={c.img} alt="" className="aspect-square" />
+                    <div>
+                      <h2 className="font-display text-[24px] font-medium leading-tight text-ink">{c.title}</h2>
+                      <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">{c.body}</p>
+                      <button type="button" onClick={c.onClick} className={cx(buttonClass.outline, "mt-4")}>
+                        {c.cta} <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </Card>
+                ))}
+              </section>
+
+              {/* Langkah */}
+              <section id="langkah" className="scroll-mt-24 space-y-8">
+                <div className="max-w-2xl">
+                  <p className="eyebrow text-sage">Lima langkah</p>
+                  <h2 className="mt-2 font-display text-[32px] font-medium leading-tight tracking-tight text-ink sm:text-[40px]">
+                    Menjadi pemilih yang siap.
+                  </h2>
+                </div>
+                <ol className="space-y-4">
+                  {STEPS.map((step, i) => (
+                    <li key={step.title}>
+                      <Card className="grid gap-6 p-5 sm:p-7 md:grid-cols-[64px_1fr_260px] md:items-center">
+                        <span className="font-display text-[44px] font-medium leading-none text-sage/80 tabular-nums">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <div className="space-y-3">
+                          <h3 className="font-display text-[24px] font-medium leading-snug tracking-tight text-ink">{step.title}</h3>
+                          <p className="text-[14.5px] leading-relaxed text-ink-soft">{step.body}</p>
+                          {step.extra}
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {step.actions.map((a) =>
+                              a.tab ? (
+                                <button key={a.label} type="button" onClick={() => go(a.tab!)} className={a.primary ? buttonClass.primary : buttonClass.outline}>
+                                  {a.label} <ArrowRight className="h-4 w-4" />
+                                </button>
+                              ) : a.external ? (
+                                <a key={a.label} href={a.href} target="_blank" rel="noopener noreferrer" className={a.primary ? buttonClass.primary : buttonClass.outline}>
+                                  {a.label} <ArrowUpRight className="h-4 w-4" />
+                                </a>
+                              ) : (
+                                <Link key={a.label} href={a.href!} className={a.primary ? buttonClass.primary : buttonClass.outline}>
+                                  {a.label} <ArrowRight className="h-4 w-4" />
+                                </Link>
+                              ),
+                            )}
+                          </div>
+                        </div>
+                        <Illustration src={step.image} alt={step.title} className="aspect-[4/3]" />
+                      </Card>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+
+              {/* Banner simulasi */}
+              <section className="relative overflow-hidden rounded-[30px] bg-ink-glow p-7 text-cream sm:p-10">
+                <div className="aurora opacity-50" aria-hidden />
+                <div className="relative grid items-center gap-8 md:grid-cols-[1fr_340px]">
+                  <div className="space-y-4">
+                    <p className="eyebrow text-signal">Interaktif</p>
+                    <h2 className="font-display text-[32px] font-medium leading-tight sm:text-[42px]">Latihan dulu sebelum hari-H.</h2>
+                    <p className="max-w-lg text-[15px] leading-relaxed text-brand-300">
+                      Datang ke TPS, tunjukkan KTP, masuk bilik suara, mencoblos, lalu celup jari ke tinta — semuanya dalam simulasi singkat.
                     </p>
+                    <button type="button" onClick={() => go("simulasi")} className="inline-flex items-center gap-2 rounded-full bg-cream px-6 py-3 text-[14px] font-semibold text-ink hover:bg-white">
+                      Mulai simulasi <ArrowRight className="h-4 w-4" />
+                    </button>
                   </div>
+                  <div className="relative aspect-[4/3] rounded-[22px] bg-white/[0.06]">
+                    <Image src="/images/assets/simulasi_TPS.png" alt="Ilustrasi simulasi TPS" fill sizes="340px" className="object-contain p-4" />
+                  </div>
+                </div>
+              </section>
+
+              {/* Lembaga */}
+              <section className="space-y-8">
+                <div className="max-w-2xl">
+                  <p className="eyebrow text-sage">Kenali lembaganya</p>
+                  <h2 className="mt-2 font-display text-[32px] font-medium leading-tight tracking-tight text-ink sm:text-[40px]">
+                    Mengurus negara itu kerja kelompok.
+                  </h2>
+                </div>
+                <div className="grid gap-4 md:grid-cols-3">
+                  {[
+                    {
+                      img: "/images/assets/kandidat-kepala-daerah.png",
+                      tag: "Partai politik",
+                      title: "Sebenarnya partai politik itu ngapain?",
+                      body: "Menyerap aspirasi, mengader calon pemimpin, dan ikut menyusun kebijakan publik.",
+                      href: "/partai",
+                    },
+                    {
+                      img: "/images/assets/kandidat-legislatif.png",
+                      tag: "Eksekutif",
+                      title: "Apa tugas presiden dan kepala daerah?",
+                      body: "Menjalankan undang-undang dan pemerintahan, dengan batas wewenang yang diatur konstitusi.",
+                      href: "/kandidat?jabatan=gubernur",
+                    },
+                    {
+                      img: "/images/assets/kandidat_perempuan.png",
+                      tag: "Legislatif",
+                      title: "Apa tugas DPR dan DPD?",
+                      body: "Membuat undang-undang, menyusun anggaran bersama pemerintah, dan mengawasi jalannya pemerintahan.",
+                      href: "/kandidat?jabatan=anggota_dpr",
+                    },
+                  ].map((c) => (
+                    <Link key={c.title} href={c.href} className="group flex flex-col rounded-[24px] border border-line bg-white p-4 transition-colors hover:border-line-strong">
+                      <Illustration src={c.img} alt="" className="aspect-[16/10]" />
+                      <div className="flex flex-1 flex-col px-2 pb-2 pt-5">
+                        <span className="text-[12px] font-semibold text-sage">{c.tag}</span>
+                        <h3 className="mt-1.5 font-display text-[20px] font-medium leading-snug text-ink group-hover:text-sage">{c.title}</h3>
+                        <p className="mt-2 text-[13.5px] leading-relaxed text-ink-soft">{c.body}</p>
+                        <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-[13px] font-semibold text-ink">
+                          Jelajahi <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {tab === "simulasi" && <SimulasiTPS />}
+
+          {tab === "hoaks" && (
+            <div className="space-y-6">
+              <Card className="relative overflow-hidden bg-brand-800 p-7 text-cream sm:p-10">
+                <div aria-hidden className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-sage/40 blur-3xl" />
+                <p className="eyebrow relative text-signal">Jeda dulu</p>
+                <h2 className="relative mt-3 max-w-2xl font-display text-[30px] font-medium leading-tight sm:text-[40px]">
+                  Lima kebiasaan sebelum membagikan informasi politik.
+                </h2>
+                <p className="relative mt-3 max-w-xl text-[15px] leading-relaxed text-brand-300">
+                  Kabar politik bergerak cepat di media sosial. Sebelum terbawa emosi dan menekan tombol bagikan, lakukan ini dulu.
+                </p>
+              </Card>
+              <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {antiHoaxTips.map((tip, i) => {
+                  const Icon = TIP_ICONS[i] ?? ScanSearch;
+                  const [head, ...restTitle] = tip.title.split("—");
+                  return (
+                    <Card as="li" key={tip.id} className="p-6">
+                      <div className="flex items-center justify-between">
+                        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gold-50 text-sage">
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <span className="font-mono text-[12px] text-ink-muted">0{i + 1}</span>
+                      </div>
+                      <p className="mt-5 text-[12px] font-semibold uppercase tracking-wide text-sage">{head.trim()}</p>
+                      <h3 className="mt-1 font-display text-[20px] font-medium leading-snug text-ink">{(restTitle.join("—") || head).trim()}</h3>
+                      <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">{tip.description}</p>
+                    </Card>
+                  );
+                })}
+                <li className="flex flex-col justify-between rounded-[22px] border border-dashed border-line-strong p-6">
+                  <div>
+                    <h3 className="font-display text-[20px] font-medium text-ink">Menemukan kabar mencurigakan?</h3>
+                    <p className="mt-2 text-[14px] leading-relaxed text-ink-soft">Telusuri lewat situs cek fakta independen sebelum mempercayainya.</p>
+                  </div>
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    <a href="https://turnbackhoax.id" target="_blank" rel="noopener noreferrer" className={buttonClass.primary}>
+                      TurnBackHoax <ArrowUpRight className="h-4 w-4" />
+                    </a>
+                    <a href="https://cekfakta.com" target="_blank" rel="noopener noreferrer" className={buttonClass.outline}>
+                      CekFakta <ArrowUpRight className="h-4 w-4" />
+                    </a>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          )}
+
+          {tab === "faq" && (
+            <div className="grid gap-8 lg:grid-cols-[1fr_320px] lg:items-start">
+              <div className="space-y-3">
+                {FAQ.map((f, i) => (
+                  <details key={f.q} open={i === 0} className="group rounded-[22px] border border-line bg-white px-6 py-5 open:shadow-[0_18px_40px_-30px_rgba(18,19,23,0.4)]">
+                    <summary className="flex cursor-pointer list-none items-start justify-between gap-4 [&::-webkit-details-marker]:hidden">
+                      <span className="font-display text-[19px] font-medium leading-snug text-ink">{f.q}</span>
+                      <ChevronDown className="mt-1 h-5 w-5 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
+                    </summary>
+                    <p className="mt-3 text-[14.5px] leading-relaxed text-ink-soft">{f.a}</p>
+                  </details>
                 ))}
               </div>
-
-              {/* Image Slot for FAQ */}
-              <ImagePlaceholder
-                src=""
-                alt="Panduan Merantau KPU"
-                label="Gambar Slot: Infografis Pindah Memilih / Form A5"
-                aspectRatio="aspect-[21/9]"
-                className="w-full"
-              />
-            </BijakCard>
-          </FadeContent>
-        )}
-      </div>
-    </BijakShell>
+              <Card className="overflow-hidden">
+                <Illustration src="/images/assets/merantau.png" alt="Ilustrasi pemilih yang merantau" className="aspect-[4/3] rounded-none" />
+                <div className="p-5">
+                  <h3 className="text-[15px] font-semibold text-ink">Butuh kepastian?</h3>
+                  <p className="mt-1 text-[13.5px] leading-relaxed text-ink-soft">Jadwal dan syarat pindah memilih ditetapkan KPU untuk tiap pemilu.</p>
+                  <a href="https://www.kpu.go.id/" target="_blank" rel="noopener noreferrer" className={cx(buttonClass.outline, "mt-4")}>
+                    Situs KPU <ArrowUpRight className="h-4 w-4" />
+                  </a>
+                </div>
+              </Card>
+            </div>
+          )}
+        </div>
+      </Container>
+    </div>
   );
 }

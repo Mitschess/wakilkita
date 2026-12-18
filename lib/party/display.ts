@@ -1,3 +1,4 @@
+import { BarChart3, ClipboardList, Trophy, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Party, PartyTrackRecord } from "@/lib/data/parties";
 
 export const spectrumLabel: Record<Party["spectrum"], string> = {
@@ -17,11 +18,9 @@ export const spectrumColor: Record<Party["spectrum"], string> = {
 };
 
 export function sentimentBadge(sentiment: PartyTrackRecord["sentiment"]) {
-  if (sentiment === "positive")
-    return "bg-emerald-50 text-emerald-700 border border-emerald-200";
-  if (sentiment === "negative")
-    return "bg-rose-50 text-rose-700 border border-rose-200";
-  return "bg-gray-100 text-gray-600 border border-gray-200";
+  if (sentiment === "positive") return "bg-verified/10 text-verified border border-verified/25";
+  if (sentiment === "negative") return "bg-rejected/10 text-rejected border border-rejected/25";
+  return "bg-surface-sunken text-ink-soft border border-line";
 }
 
 export function sentimentLabel(s: PartyTrackRecord["sentiment"]) {
@@ -30,11 +29,11 @@ export function sentimentLabel(s: PartyTrackRecord["sentiment"]) {
   return "Netral";
 }
 
-export function categoryIcon(c: PartyTrackRecord["category"]) {
-  if (c === "prestasi") return "🏆";
-  if (c === "kontroversi") return "⚠️";
-  if (c === "kebijakan") return "📋";
-  return "📊";
+export function categoryIcon(c: PartyTrackRecord["category"]): LucideIcon {
+  if (c === "prestasi") return Trophy;
+  if (c === "kontroversi") return TriangleAlert;
+  if (c === "kebijakan") return ClipboardList;
+  return BarChart3;
 }
 
 export function categoryLabel(c: PartyTrackRecord["category"]) {

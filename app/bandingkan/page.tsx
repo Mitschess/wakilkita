@@ -1,530 +1,435 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, ArrowRight, Check, Plus, SearchX, X } from "lucide-react";
 import { mockCandidates } from "@/lib/data/candidates";
-import { Candidate } from "@/lib/types";
+import { OFFICE_KIND_LABELS } from "@/lib/data/officials";
+import type { Candidate } from "@/lib/types";
+import { useCompare } from "@/lib/context/CompareContext";
+import { avatarFallback, createInitialAvatar } from "@/lib/avatar";
 import { VerificationBadge } from "@/components/ui/VerificationBadge";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { avatarFallback, createInitialAvatar } from "@/lib/avatar";
+import { Card, Container, EmptyState, PageHeader, SearchField, Tabs, buttonClass, cx } from "@/components/ui/kit";
 
-const SELECTION_LIMIT = 24;
+const MAX = 4;
+const PAGE = 24;
+type Office = "all" | keyof typeof OFFICE_KIND_LABELS;
 
-function CandidateComparisonContent() {
-  const searchParams = useSearchParams();
+const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]/g, " ");
+const byId = new Map(mockCandidates.map((c) => [c.id, c]));
+
+function Avatar({ c, className }: { c: Candidate; className?: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={c.photoUrl || createInitialAvatar(c.name)}
+      onError={avatarFallback(c.name)}
+      alt=""
+      loading="lazy"
+      className={cx("bg-mist object-cover object-top", className)}
+    />
+  );
+}
+
+function roleOf(c: Candidate) {
+  const o = c.currentOffice;
+  if (!o) return `${c.election.name} · ${c.constituency.name}`;
+  return o.kind === "anggota_dpr" ? `Anggota DPR RI · ${o.region}` : `${o.acting ? "Plt. " : ""}${o.title}`;
+}
+
+// ------------------------------------------------------------------ pilih
+
+function SelectionView() {
   const router = useRouter();
+  const { selectedIds, selectedCandidates, toggleCandidate, isSelected, clearAll } = useCompare();
+  const [query, setQuery] = useState("");
+  const [office, setOffice] = useState<Office>("all");
+  const [limit, setLimit] = useState(PAGE);
 
-  // Get candidate IDs from URL params: ?c1=c-001&c2=c-002
-  const c1 = searchParams.get("c1");
-  const c2 = searchParams.get("c2");
-  const c3 = searchParams.get("c3");
-  const c4 = searchParams.get("c4");
+  const results = useMemo(() => {
+    const words = norm(query).split(" ").filter(Boolean);
+    return mockCandidates.filter((c) => {
+      if (office !== "all" && c.currentOffice?.kind !== office) return false;
+      if (!words.length) return true;
+      const hay = norm(`${c.name} ${c.party.shortName} ${c.party.name} ${c.currentOffice?.title ?? ""} ${c.constituency.name} ${c.constituency.province}`);
+      return words.every((w) => hay.includes(w));
+    });
+  }, [query, office]);
 
-  const initialSelectedIds = [c1, c2, c3, c4].filter(Boolean) as string[];
-
-  // If URL params exist with at least 2 candidates, start in comparison mode
-  const [selectedIds, setSelectedIds] = useState<string[]>(initialSelectedIds);
-  const [isComparing, setIsComparing] = useState<boolean>(initialSelectedIds.length >= 2);
-  const [searchQuery, setSearchQuery] = useState("");
-
-  const selectedCandidates = selectedIds
-    .map((id) => mockCandidates.find((c) => c.id === id))
-    .filter(Boolean) as Candidate[];
-
-  // Filter candidates for selection view based on search query
-  const filteredCandidates = mockCandidates.filter((c) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      c.name.toLowerCase().includes(q) ||
-      c.party.name.toLowerCase().includes(q) ||
-      c.party.shortName.toLowerCase().includes(q) ||
-      c.constituency.name.toLowerCase().includes(q) ||
-      (c.currentOffice?.title.toLowerCase().includes(q) ?? false)
-    );
-  });
-
-  // Data direktori berisi >1.000 pejabat: tampilkan yang dipilih + sebagian hasil pencarian
-  const visibleCandidates = [
-    ...selectedCandidates.filter((c) => !filteredCandidates.includes(c)),
-    ...filteredCandidates,
-  ].slice(0, Math.max(SELECTION_LIMIT, selectedCandidates.length));
-
-  const toggleCandidateSelection = (candidateId: string) => {
-    if (selectedIds.includes(candidateId)) {
-      setSelectedIds(selectedIds.filter((id) => id !== candidateId));
-    } else {
-      if (selectedIds.length >= 4) {
-        alert("Maksimal 4 kandidat untuk dibandingkan sekaligus.");
-        return;
-      }
-      setSelectedIds([...selectedIds, candidateId]);
-    }
-  };
-
-  const handleStartComparison = () => {
-    if (selectedIds.length < 2) {
-      alert("Pilih minimal 2 kandidat untuk dibandingkan.");
-      return;
-    }
-    setIsComparing(true);
-    const query = selectedIds.map((id, i) => `c${i + 1}=${id}`).join("&");
-    router.replace(`/bandingkan?${query}`);
-  };
-
-  const handleSelectCandidateInSlot = (index: number, newId: string) => {
-    const updated = [...selectedIds];
-    updated[index] = newId;
-    setSelectedIds(updated);
-
-    const query = updated.map((id, i) => `c${i + 1}=${id}`).join("&");
-    router.replace(`/bandingkan?${query}`);
-  };
-
-  const addCandidateSlot = () => {
-    if (selectedIds.length >= 4) return;
-    const available = mockCandidates.find((c) => !selectedIds.includes(c.id));
-    if (available) {
-      const updated = [...selectedIds, available.id];
-      setSelectedIds(updated);
-      const query = updated.map((id, i) => `c${i + 1}=${id}`).join("&");
-      router.replace(`/bandingkan?${query}`);
-    }
-  };
-
-  const removeCandidateSlot = (index: number) => {
-    if (selectedIds.length <= 2) {
-      alert("Minimal 2 kandidat untuk dibandingkan.");
-      return;
-    }
-    const updated = selectedIds.filter((_, i) => i !== index);
-    setSelectedIds(updated);
-    const query = updated.map((id, i) => `c${i + 1}=${id}`).join("&");
-    router.replace(`/bandingkan?${query}`);
-  };
+  const officeTabs = [
+    { id: "all" as Office, label: "Semua" },
+    ...(Object.keys(OFFICE_KIND_LABELS) as (keyof typeof OFFICE_KIND_LABELS)[]).map((k) => ({ id: k as Office, label: OFFICE_KIND_LABELS[k] })),
+  ];
+  const ready = selectedIds.length >= 2;
+  const start = () => router.push(`/bandingkan?${selectedIds.map((id, i) => `c${i + 1}=${id}`).join("&")}`);
 
   return (
-    <div className="space-y-8">
-      {/* BREADCRUMB */}
-      <div className="space-y-2">
-        <div className="flex items-center gap-2 text-xs text-ink-muted">
-          <Link href="/" className="hover:underline">
-            Beranda
-          </Link>
-          <span>/</span>
-          <span className="font-semibold text-ink">Perbandingan Kandidat</span>
+    <Container className="space-y-8 py-8">
+      {/* Baki pilihan */}
+      <Card className="p-4 sm:p-5">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {Array.from({ length: MAX }).map((_, i) => {
+            const c = selectedCandidates[i];
+            return c ? (
+              <div key={c.id} className="group relative flex items-center gap-3 rounded-2xl border border-line bg-cream/60 p-2.5 pr-9">
+                <Avatar c={c} className="h-12 w-12 shrink-0 rounded-xl" />
+                <div className="min-w-0">
+                  <p className="truncate text-[13.5px] font-semibold text-ink">{c.name}</p>
+                  <p className="truncate text-[12px] text-ink-muted">{c.party.shortName}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleCandidate(c.id)}
+                  aria-label={`Hapus ${c.name}`}
+                  className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-white hover:text-ink"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <div
+                key={`slot-${i}`}
+                className="flex items-center gap-3 rounded-2xl border border-dashed border-line-strong p-2.5 text-[13px] text-ink-muted"
+              >
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-surface-sunken font-mono text-[12px]">{i + 1}</span>
+                {i < 2 ? "Wajib dipilih" : "Opsional"}
+              </div>
+            );
+          })}
         </div>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-1">
-            <h1 className="text-3xl font-black text-ink">
-              {isComparing ? "Tabel Perbandingan Side-by-Side" : "Pilih Kandidat untuk Dibandingkan"}
-            </h1>
-            <p className="text-xs sm:text-sm text-ink-soft max-w-2xl">
-              {isComparing
-                ? "Bandingkan profil, program, rekam jejak terverifikasi, dan realisasi janji politik secara transparan."
-                : "Cari dan pilih 2 hingga 4 kandidat politik untuk melihat perbandingan berdampingan."}
-            </p>
-          </div>
-          <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 self-center">
-            <img
-              src="/images/assets/perbandingan.png"
-              alt="Perbandingan Kandidat"
-              className="w-full h-full object-contain drop-shadow-md"
-            />
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          <p className="text-[13.5px] text-ink-soft">
+            {ready ? (
+              <>
+                <strong className="font-semibold text-ink">{selectedIds.length}</strong> profil siap dibandingkan.
+              </>
+            ) : (
+              `Pilih ${2 - selectedIds.length} profil lagi untuk mulai.`
+            )}
+          </p>
+          <div className="flex gap-2">
+            {selectedIds.length > 0 && (
+              <button type="button" onClick={clearAll} className={buttonClass.ghost}>
+                Kosongkan
+              </button>
+            )}
+            <button type="button" disabled={!ready} onClick={start} className={buttonClass.primary}>
+              Bandingkan sekarang <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
         </div>
+      </Card>
+
+      {/* Pencarian */}
+      <div className="space-y-4">
+        <SearchField
+          value={query}
+          onChange={(q) => {
+            setQuery(q);
+            setLimit(PAGE);
+          }}
+          placeholder="Cari nama, partai, jabatan, kabupaten/kota, atau dapil"
+        />
+        <Tabs
+          items={officeTabs}
+          value={office}
+          onChange={(o) => {
+            setOffice(o);
+            setLimit(PAGE);
+          }}
+        />
       </div>
 
-      {/* VIEW MODE 1: SELECTION & SEARCH GRID */}
-      {!isComparing ? (
-        <div className="space-y-6">
-          {/* SEARCH BAR & FILTER TOOLBAR */}
-          <div className="flex flex-col sm:flex-row items-center gap-4">
-            <div className="group relative flex-1 w-full flex items-center rounded-lg bg-white/80 backdrop-blur-xl border border-line/80 shadow-soft transition-all outline-none focus:outline-none focus-visible:outline-none">
-              <svg
-                className="w-5 h-5 text-ink-muted absolute left-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama, partai, jabatan, atau dapil…"
-                className="w-full bg-transparent pl-14 pr-28 py-4 text-sm sm:text-base text-ink placeholder:text-ink-muted/70 border-none outline-none focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0"
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2 px-4 py-2.5 rounded-md bg-brand-700 text-cream text-xs sm:text-sm font-semibold hover:bg-brand-600 transition-colors focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0"
-                >
-                  Reset
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="absolute right-2 px-5 py-2.5 rounded-md bg-brand-700 text-cream text-xs sm:text-sm font-semibold hover:bg-brand-600 transition-colors focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0"
-                >
-                  Cari
-                </button>
-              )}
-            </div>
-            <div className="flex items-center gap-2 px-4 py-3.5 rounded-lg bg-white/80 backdrop-blur-xl border border-line/80 shadow-soft text-xs sm:text-sm font-bold text-ink-soft shrink-0">
-              <span>Terpilih:</span>
-              <span className="rounded-md bg-brand-800 px-2 py-0.5 text-cream font-extrabold">
-                {selectedIds.length} / 4
-              </span>
-            </div>
-          </div>
-
-          {/* CANDIDATES SELECTION GRID */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {visibleCandidates.map((candidate) => {
-              const isSelected = selectedIds.includes(candidate.id);
+      {results.length > 0 ? (
+        <>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {results.slice(0, limit).map((c) => {
+              const active = isSelected(c.id);
+              const full = !active && selectedIds.length >= MAX;
               return (
-                <div
-                  key={candidate.id}
-                  onClick={() => toggleCandidateSelection(candidate.id)}
-                  className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between space-y-3 ${isSelected
-                      ? "bg-brand-50/50 border-brand-700 shadow-md ring-2 ring-brand-700"
-                      : "bg-white border-line hover:border-sage hover:shadow-sm"
-                    }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <img
-                      src={candidate.photoUrl || createInitialAvatar(candidate.name)}
-                      onError={avatarFallback(candidate.name)}
-                      alt={candidate.name}
-                      className="w-14 h-14 rounded-xl object-cover border border-line shrink-0 bg-mist/50"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-extrabold text-sm text-ink line-clamp-1">
-                        {candidate.name}
-                      </h3>
-                      <span
-                        className="inline-block px-2 py-0.5 rounded text-[10px] font-bold text-white mt-1"
-                        style={{ backgroundColor: candidate.party.color }}
-                      >
-                        {candidate.party.shortName}
-                      </span>
-                      <p className="text-[11px] text-ink-muted mt-1 line-clamp-1">
-                        {candidate.currentOffice?.title ?? candidate.constituency.name}
-                        {candidate.currentOffice?.kind === "anggota_dpr" &&
-                          ` · ${candidate.constituency.name}`}
-                      </p>
-                    </div>
-                  </div>
-
+                <li key={c.id}>
                   <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleCandidateSelection(candidate.id);
-                    }}
-                    className={`w-full py-2 rounded-xl text-xs font-bold transition-all ${isSelected
-                        ? "bg-brand-800 text-white shadow-sm"
-                        : "bg-cream border border-line text-ink-soft hover:bg-sage hover:text-white"
-                      }`}
+                    type="button"
+                    onClick={() => toggleCandidate(c.id)}
+                    disabled={full}
+                    aria-pressed={active}
+                    className={cx(
+                      "flex w-full items-center gap-3 rounded-2xl border bg-white p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50",
+                      active ? "border-sage ring-2 ring-sage/25" : "border-line hover:border-line-strong",
+                    )}
                   >
-                    {isSelected ? "✓ Terpilih" : "+ Pilih Bandingkan"}
+                    <Avatar c={c} className="h-14 w-14 shrink-0 rounded-xl" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-semibold text-ink">{c.name}</span>
+                      <span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-ink-muted">
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.party.color }} />
+                        <span className="truncate">
+                          {c.party.shortName} · {roleOf(c)}
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      className={cx(
+                        "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors",
+                        active ? "border-sage bg-sage text-white" : "border-line text-ink",
+                      )}
+                    >
+                      {active ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    </span>
                   </button>
-                </div>
+                </li>
               );
             })}
-          </div>
-
-          {/* FLOATING ACTION BAR FOR MOBILE/DESKTOP */}
-          {selectedIds.length > 0 && (
-            <div className="p-4 bg-brand-900 text-white rounded-2xl shadow-xl flex items-center justify-between gap-4">
-              <div className="text-xs">
-                <span className="font-bold">{selectedIds.length} kandidat</span> dipilih untuk dibanding.
-              </div>
-              <button
-                onClick={handleStartComparison}
-                disabled={selectedIds.length < 2}
-                className="px-6 py-2.5 rounded-xl bg-gold hover:bg-yellow-500 disabled:opacity-50 text-ink-dark font-extrabold text-xs shadow-md transition-all"
-              >
-                {selectedIds.length < 2 ? "Pilih Minimal 2 Kandidat" : "Mulai Bandingkan Sekarang →"}
+          </ul>
+          {results.length > limit && (
+            <div className="flex justify-center">
+              <button type="button" onClick={() => setLimit((l) => l + PAGE)} className={buttonClass.outline}>
+                Tampilkan lebih banyak
+                <span className="font-mono text-[11px] text-ink-muted">{(results.length - limit).toLocaleString("id-ID")}</span>
               </button>
             </div>
           )}
-        </div>
+        </>
       ) : (
-        /* VIEW MODE 2: COMPARISON TABLE */
-        <div className="overflow-x-auto rounded-3xl border border-line bg-white shadow-lg">
-          <table className="w-full text-left border-collapse min-w-[700px]">
-            {/* CANDIDATE HEADER SELECTORS */}
-            <thead>
-              <tr className="border-b border-line bg-cream/50">
-                <th className="p-4 w-48 text-xs font-black uppercase text-ink-muted">
-                  Indikator / Kandidat
-                </th>
-                {selectedCandidates.map((candidate, idx) => (
-                  <th key={candidate.id} className="p-4 w-72 align-top">
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                          Kandidat #{idx + 1}
-                        </span>
-                        {selectedCandidates.length > 2 && (
-                          <button
-                            onClick={() => removeCandidateSlot(idx)}
-                            className="text-ink-muted hover:text-rose-500 text-xs"
-                            title="Hapus dari perbandingan"
-                          >
-                            ✕ Hapus
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Candidate Selector dropdown */}
-                      <select
-                        value={candidate.id}
-                        onChange={(e) =>
-                          handleSelectCandidateInSlot(idx, e.target.value)
-                        }
-                        className="w-full p-2 rounded-xl bg-white border border-line text-xs font-bold focus:outline-none"
-                      >
-                        {mockCandidates.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.party.shortName})
-                          </option>
-                        ))}
-                      </select>
-
-                      {/* Candidate Identity Brief */}
-                      <div className="flex items-center gap-3 pt-2">
-                        <img
-                          src={candidate.photoUrl || createInitialAvatar(candidate.name)}
-                          onError={avatarFallback(candidate.name)}
-                          alt={candidate.name}
-                          className="w-12 h-12 rounded-xl object-cover border border-line shrink-0 bg-mist/50"
-                        />
-                        <div>
-                          <div className="font-extrabold text-sm text-ink line-clamp-1">
-                            {candidate.name}
-                          </div>
-                          <span
-                            className="inline-block px-2 py-0.5 rounded text-[10px] font-bold text-white mt-1"
-                            style={{ backgroundColor: candidate.party.color }}
-                          >
-                            {candidate.party.shortName}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-line text-xs text-ink-soft">
-              {/* ROW 1: ELECTION & REGION */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">
-                  Pemilu & Dapil
-                </td>
-                {selectedCandidates.map((c) => (
-                  <td key={c.id} className="p-4">
-                    <div className="font-semibold text-ink">
-                      {c.election.name}
-                    </div>
-                    <div className="text-ink-muted mt-0.5">
-                      {c.constituency.name}
-                    </div>
-                  </td>
-                ))}
-              </tr>
-
-              {/* ROW 2: EDUCATION */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">Pendidikan</td>
-                {selectedCandidates.map((c) => (
-                  <td key={c.id} className="p-4">
-                    <ul className="space-y-1">
-                      {c.education.map((edu, i) => (
-                        <li key={i} className="flex items-start gap-1.5">
-                          <span className="text-sage font-bold">•</span>
-                          <span>{edu}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                ))}
-              </tr>
-
-              {/* ROW 3: PUBLIC POSITIONS */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">
-                  Jabatan & Pekerjaan
-                </td>
-                {selectedCandidates.map((c) => (
-                  <td key={c.id} className="p-4">
-                    <ul className="space-y-1">
-                      {c.occupation.map((occ, i) => (
-                        <li key={i} className="flex items-start gap-1.5">
-                          <span className="text-gold font-bold">•</span>
-                          <span>{occ}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                ))}
-              </tr>
-
-              {/* ROW 4: VERIFIED CLAIMS SUMMARY */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">
-                  Klaim Terverifikasi
-                </td>
-                {selectedCandidates.map((c) => {
-                  const verified = c.claims.filter(
-                    (cl) => cl.verificationStatus === "verified"
-                  );
-                  return (
-                    <td key={c.id} className="p-4">
-                      <div className="font-extrabold text-sm text-verified mb-1">
-                        {verified.length} dari {c.claims.length} Klaim
-                      </div>
-                      <ul className="space-y-1 text-[11px] text-ink-muted">
-                        {c.claims.map((cl) => (
-                          <li key={cl.id} className="flex items-center gap-1.5">
-                            <VerificationBadge
-                              status={cl.verificationStatus}
-                              size="sm"
-                              showLabel={false}
-                            />
-                            <span className="line-clamp-1">{cl.title}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </td>
-                  );
-                })}
-              </tr>
-
-              {/* ROW 5: KEY PROGRAMS */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">
-                  Program Kerja Utama
-                </td>
-                {selectedCandidates.map((c) => (
-                  <td key={c.id} className="p-4">
-                    <ul className="space-y-1.5">
-                      {c.programs.map((prog, i) => (
-                        <li
-                          key={i}
-                          className="p-2 rounded-lg bg-cream/50 border border-line"
-                        >
-                          {prog}
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                ))}
-              </tr>
-
-              {/* ROW 6: PROMISE TRACKER SUMMARY */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">
-                  Status Janji Politik
-                </td>
-                {selectedCandidates.map((c) => (
-                  <td key={c.id} className="p-4">
-                    <div className="space-y-2">
-                      {c.promises.map((p) => (
-                        <div
-                          key={p.id}
-                          className="p-2 rounded-lg bg-cream/50 space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-bold text-[11px] text-ink line-clamp-1">
-                              {p.title}
-                            </span>
-                          </div>
-                          <StatusPill status={p.status} size="sm" />
-                        </div>
-                      ))}
-                    </div>
-                  </td>
-                ))}
-              </tr>
-
-              {/* ROW 7: PERFORMANCE METRICS */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">
-                  Metrik Kinerja
-                </td>
-                {selectedCandidates.map((c) => (
-                  <td key={c.id} className="p-4">
-                    {c.performanceMetrics.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {c.performanceMetrics.map((pm) => (
-                          <div
-                            key={pm.id}
-                            className="flex justify-between items-center p-1.5 rounded bg-cream"
-                          >
-                            <span className="text-ink-muted text-[11px]">
-                              {pm.label}:
-                            </span>
-                            <span className="font-extrabold text-brand-700">
-                              {pm.value}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-ink-muted italic">
-                        Belum ada metrik terdata
-                      </span>
-                    )}
-                  </td>
-                ))}
-              </tr>
-
-              {/* ROW 8: DETAIL LINK */}
-              <tr>
-                <td className="p-4 font-bold bg-cream/50 text-ink">
-                  Tautan Profil
-                </td>
-                {selectedCandidates.map((c) => (
-                  <td key={c.id} className="p-4">
-                    <Link
-                      href={`/kandidat/${c.slug}`}
-                      className="block w-full py-2 text-center rounded-xl bg-brand-800 hover:bg-brand-700 text-white font-bold text-xs"
-                    >
-                      Buka Profil Lengkap →
-                    </Link>
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <EmptyState icon={<SearchX className="h-5 w-5" />} title="Tidak ada profil yang cocok" description="Coba kata kunci lain atau pilih jabatan yang berbeda." />
       )}
-    </div>
+    </Container>
+  );
+}
+
+// ------------------------------------------------------------------ banding
+
+function List({ items, empty = "—" }: { items: string[]; empty?: string }) {
+  if (!items.length) return <span className="text-ink-muted">{empty}</span>;
+  return (
+    <ul className="space-y-1.5">
+      {items.map((item) => (
+        <li key={item} className="flex gap-2">
+          <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-line-strong" />
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ComparisonView({ people }: { people: Candidate[] }) {
+  const router = useRouter();
+  const { replaceAll } = useCompare();
+
+  const edit = () => {
+    replaceAll(people.map((p) => p.id));
+    router.push("/bandingkan");
+  };
+  const remove = (id: string) => {
+    const rest = people.filter((p) => p.id !== id);
+    if (rest.length < 2) {
+      replaceAll(rest.map((p) => p.id));
+      router.push("/bandingkan");
+    } else {
+      router.replace(`/bandingkan?${rest.map((p, i) => `c${i + 1}=${p.id}`).join("&")}`);
+    }
+  };
+
+  const rows: { label: string; show: boolean; render: (c: Candidate) => React.ReactNode }[] = [
+    {
+      label: "Jabatan",
+      show: true,
+      render: (c) => (
+        <div>
+          <p className="font-semibold text-ink">{c.currentOffice ? `${c.currentOffice.acting ? "Plt. " : ""}${c.currentOffice.title}` : c.election.name}</p>
+          <p className="mt-0.5 text-ink-muted">{c.currentOffice?.region ?? c.constituency.name}</p>
+        </div>
+      ),
+    },
+    {
+      label: "Partai",
+      show: true,
+      render: (c) => (
+        <span className="inline-flex items-center gap-2">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.party.color }} />
+          {c.party.name}
+        </span>
+      ),
+    },
+    {
+      label: "Masa jabatan",
+      show: people.some((c) => c.currentOffice?.startDate),
+      render: (c) =>
+        c.currentOffice?.startDate ? (
+          <span className="font-mono text-[12.5px]">
+            {c.currentOffice.startDate.slice(0, 4)}–{c.currentOffice.endDate?.slice(0, 4) ?? "…"}
+          </span>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      label: "Suara Pemilu 2024",
+      show: people.some((c) => c.currentOffice?.votes),
+      render: (c) => (c.currentOffice?.votes ? <span className="font-display text-[20px] text-ink">{c.currentOffice.votes.toLocaleString("id-ID")}</span> : "—"),
+    },
+    { label: "Pendidikan", show: people.some((c) => c.education.length), render: (c) => <List items={c.education} /> },
+    {
+      label: "Karier",
+      show: people.some((c) => c.occupation.length),
+      render: (c) => <List items={Array.from(new Set([...c.occupation, ...c.publicPositions])).slice(0, 5)} />,
+    },
+    {
+      label: "Klaim terverifikasi",
+      show: people.some((c) => c.claims.length),
+      render: (c) => {
+        const verified = c.claims.filter((cl) => cl.verificationStatus === "verified").length;
+        return c.claims.length ? (
+          <div className="space-y-2">
+            <p className="font-display text-[20px] text-ink">
+              {verified}
+              <span className="text-[14px] text-ink-muted">/{c.claims.length}</span>
+            </p>
+            <ul className="space-y-1.5">
+              {c.claims.slice(0, 3).map((cl) => (
+                <li key={cl.id} className="flex items-start gap-2">
+                  <VerificationBadge status={cl.verificationStatus} size="sm" showLabel={false} />
+                  <span className="line-clamp-2">{cl.title}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          "—"
+        );
+      },
+    },
+    { label: "Program", show: people.some((c) => c.programs.length), render: (c) => <List items={c.programs.slice(0, 4)} /> },
+    {
+      label: "Janji politik",
+      show: people.some((c) => c.promises.length),
+      render: (c) =>
+        c.promises.length ? (
+          <ul className="space-y-2.5">
+            {c.promises.slice(0, 4).map((p) => (
+              <li key={p.id} className="space-y-1">
+                <p className="line-clamp-2 font-medium text-ink">{p.title}</p>
+                <StatusPill status={p.status} size="sm" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      label: "Kinerja",
+      show: people.some((c) => c.performanceMetrics.length),
+      render: (c) =>
+        c.performanceMetrics.length ? (
+          <dl className="space-y-1.5">
+            {c.performanceMetrics.map((pm) => (
+              <div key={pm.id} className="flex justify-between gap-3 rounded-xl bg-surface-sunken px-3 py-2">
+                <dt className="text-ink-muted">{pm.label}</dt>
+                <dd className="font-semibold text-ink">{pm.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : (
+          "—"
+        ),
+    },
+  ];
+
+  return (
+    <Container className="space-y-6 py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <button type="button" onClick={edit} className={buttonClass.outline}>
+          <ArrowLeft className="h-4 w-4" /> Ubah pilihan
+        </button>
+        <p className="text-[13px] text-ink-muted md:hidden">Geser tabel ke samping untuk melihat semua kolom.</p>
+      </div>
+
+      <Card className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-[13.5px] leading-relaxed text-ink-soft">
+          <thead>
+            <tr className="border-b border-line">
+              <th className="sticky left-0 z-10 w-24 bg-white p-3 sm:w-40 sm:p-5" />
+              {people.map((c) => (
+                <th key={c.id} className="min-w-[200px] p-3 align-top font-normal sm:min-w-[220px] sm:p-5">
+                  <div className="relative">
+                    <div className="aspect-[4/3] overflow-hidden rounded-2xl border border-line">
+                      <Avatar c={c} className="h-full w-full" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => remove(c.id)}
+                      aria-label={`Hapus ${c.name}`}
+                      className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-ink shadow-sm hover:bg-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <Link href={`/kandidat/${c.slug}`} className="group mt-3 block">
+                    <span className="block font-display text-[19px] font-medium leading-snug text-ink group-hover:text-sage">{c.name}</span>
+                    <span className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-semibold text-sage">
+                      Buka profil <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
+                  </Link>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows
+              .filter((r) => r.show)
+              .map((row) => (
+                <tr key={row.label} className="align-top">
+                  <th scope="row" className="sticky left-0 z-10 bg-cream p-3 text-[12px] font-semibold text-ink sm:p-5 sm:text-[12.5px]">
+                    {row.label}
+                  </th>
+                  {people.map((c) => (
+                    <td key={c.id} className="p-3 sm:p-5">
+                      {row.render(c)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </Card>
+    </Container>
+  );
+}
+
+function CompareContent() {
+  const searchParams = useSearchParams();
+  const ids = ["c1", "c2", "c3", "c4"].map((k) => searchParams.get(k)).filter((v): v is string => Boolean(v));
+  const people = Array.from(new Set(ids))
+    .map((id) => byId.get(id))
+    .filter((c): c is Candidate => Boolean(c));
+  const comparing = people.length >= 2;
+
+  return (
+    <>
+      <PageHeader
+        crumbs={[{ label: "Beranda", href: "/" }, { label: "Bandingkan" }]}
+        eyebrow="Bandingkan"
+        title={comparing ? "Perbandingan berdampingan" : "Sandingkan hingga empat profil"}
+        description={
+          comparing
+            ? "Jabatan, partai, latar belakang, klaim, janji, dan kinerja — berdampingan, tanpa penilaian."
+            : "Pilih 2–4 pejabat atau kandidat. Kamu juga bisa menandai profil dengan tombol + di direktori."
+        }
+      />
+      {comparing ? <ComparisonView people={people} /> : <SelectionView />}
+    </>
   );
 }
 
 export default function CandidateComparisonPage() {
   return (
-    <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      <Suspense
-        fallback={
-          <div className="p-8 text-center text-xs text-ink-muted">
-            Memuat perbandingan kandidat...
-          </div>
-        }
-      >
-        <CandidateComparisonContent />
+    <div className="min-h-screen pb-16">
+      <Suspense fallback={<div className="p-10 text-center text-[13px] text-ink-muted">Memuat perbandingan…</div>}>
+        <CompareContent />
       </Suspense>
     </div>
   );

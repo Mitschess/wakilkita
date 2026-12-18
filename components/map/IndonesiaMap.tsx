@@ -28,18 +28,19 @@ function getProvinceFill(
   selectedProvince?: string | null,
   hoveredProvince?: string | null,
 ): string {
-  if (selectedProvince === province) return "#2A9D8F";
-  if (hoveredProvince === province) return "#3DB8A8";
+  if (selectedProvince === province) return "#17171A";
+  if (hoveredProvince === province) return "#8F7BFF";
 
-  if (count <= 0) return "#E8EDF3";
+  if (count <= 0) return "#ECEAE3";
 
-  if (maxCount <= 0) return "#D0D8E4";
+  if (maxCount <= 0) return "#DAD8D0";
 
-  const intensity = Math.min(count / maxCount, 1);
-  const mix = 0.35 + intensity * 0.55;
-  const r = Math.round(168 + (42 - 168) * mix);
-  const g = Math.round(181 + (157 - 181) * mix);
-  const b = Math.round(200 + (143 - 200) * mix);
+  // Akar kuadrat agar provinsi kecil tetap terlihat di samping Jawa
+  const intensity = Math.sqrt(Math.min(count / maxCount, 1));
+  const mix = 0.15 + intensity * 0.85;
+  const r = Math.round(228 + (91 - 228) * mix);
+  const g = Math.round(222 + (63 - 222) * mix);
+  const b = Math.round(253 + (228 - 253) * mix);
   return `rgb(${r}, ${g}, ${b})`;
 }
 
@@ -139,11 +140,11 @@ export const IndonesiaMap: React.FC<IndonesiaMapProps> = ({
 
       <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 pointer-events-none">
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/90 border border-line px-2 py-1 text-[10px] font-semibold text-ink-soft">
-          <span className="w-2.5 h-2.5 rounded-sm bg-[#E8EDF3] border border-line" />
+          <span className="w-2.5 h-2.5 rounded-sm bg-mist border border-line" />
           Belum ada data
         </span>
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/90 border border-line px-2 py-1 text-[10px] font-semibold text-ink-soft">
-          <span className="w-2.5 h-2.5 rounded-sm bg-[#2A9D8F]" />
+          <span className="w-2.5 h-2.5 rounded-sm bg-sage" />
           Ada kandidat
         </span>
       </div>

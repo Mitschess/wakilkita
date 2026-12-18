@@ -1,525 +1,313 @@
 "use client";
 
-import React, { useState, useMemo, Suspense, useCallback, useEffect } from "react";
+import React, { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { Landmark, Map as MapIcon, MapPin, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { mockCandidates } from "@/lib/data/candidates";
+import { OFFICE_KIND_LABELS } from "@/lib/data/officials";
+import { getCandidateCountsByProvince } from "@/lib/map/province-stats";
 import { CandidateCard } from "@/components/candidate/CandidateCard";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { getCandidateCountsByProvince } from "@/lib/map/province-stats";
-import { OFFICE_KIND_LABELS } from "@/lib/data/officials";
+import {
+  Container,
+  EmptyState,
+  PageHeader,
+  Pagination,
+  SearchField,
+  Tabs,
+  buttonClass,
+  cx,
+} from "@/components/ui/kit";
 
 const IndonesiaMap = dynamic(() => import("@/components/map/IndonesiaMap"), {
   ssr: false,
-  loading: () => (
-    <div className="h-[220px] sm:h-[320px] animate-pulse rounded-2xl bg-mist/30" />
-  ),
+  loading: () => <div className="h-[240px] animate-pulse rounded-2xl bg-mist/60 sm:h-[340px]" />,
 });
 
-const CARDS_PER_PAGE = 12;
+const CARDS_PER_PAGE = 16;
+type Office = "all" | keyof typeof OFFICE_KIND_LABELS;
+type Filters = { q: string; party: string; province: string; office: Office; type: string };
 
-function CandidateListContent() {
+const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]/g, " ");
+
+// Opsi filter dihitung sekali (data statis)
+const PROVINCE_COUNTS = getCandidateCountsByProvince(mockCandidates);
+const OFFICE_COUNTS = mockCandidates.reduce<Record<string, number>>(
+  (acc, c) => {
+    if (c.currentOffice) acc[c.currentOffice.kind] = (acc[c.currentOffice.kind] ?? 0) + 1;
+    return acc;
+  },
+  { all: mockCandidates.length },
+);
+const PARTY_OPTIONS = [
+  { value: "all", label: "Semua partai" },
+  ...Array.from(new Set(mockCandidates.map((c) => c.party.shortName)))
+    .sort((a, b) => a.localeCompare(b, "id"))
+    .map((p) => ({ value: p, label: p })),
+];
+const PROVINCE_OPTIONS = [
+  { value: "all", label: "Semua provinsi" },
+  ...Array.from(new Set(mockCandidates.map((c) => c.constituency.province)))
+    .sort((a, b) => a.localeCompare(b, "id"))
+    .map((p) => ({ value: p, label: p })),
+];
+const TYPE_OPTIONS = [
+  { value: "all", label: "Semua pemilu" },
+  ...Array.from(new Set(mockCandidates.map((c) => c.election.type))).map((t) => ({ value: t, label: t })),
+];
+const OFFICE_TABS = [
+  { id: "all" as Office, label: "Semua", count: OFFICE_COUNTS.all },
+  ...(Object.keys(OFFICE_KIND_LABELS) as (keyof typeof OFFICE_KIND_LABELS)[]).map((kind) => ({
+    id: kind as Office,
+    label: OFFICE_KIND_LABELS[kind],
+    count: OFFICE_COUNTS[kind] ?? 0,
+  })),
+];
+
+const URL_KEYS: Record<Exclude<keyof Filters, "q">, string> = {
+  party: "partai",
+  province: "provinsi",
+  office: "jabatan",
+  type: "type",
+};
+
+function DirectoryContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const initialQuery = searchParams.get("q") || "";
-  const initialType = searchParams.get("type") || "";
-  const initialProvince = searchParams.get("provinsi") || "all";
-  const initialOffice = searchParams.get("jabatan") || "all";
+  const gridRef = useRef<HTMLDivElement>(null);
 
-  const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [selectedParty, setSelectedParty] = useState("all");
-  const [selectedProvince, setSelectedProvince] = useState(initialProvince);
-  const [selectedElectionType, setSelectedElectionType] = useState(
-    initialType || "all",
-  );
-  const [selectedOffice, setSelectedOffice] = useState(initialOffice);
-  const [currentPage, setCurrentPage] = useState(1);
-  const provinceCounts = useMemo(
-    () => getCandidateCountsByProvince(mockCandidates),
-    [],
-  );
+  const [filters, setFilters] = useState<Filters>(() => ({
+    q: searchParams.get("q") ?? "",
+    party: searchParams.get("partai") ?? "all",
+    province: searchParams.get("provinsi") ?? "all",
+    office: (searchParams.get("jabatan") as Office) ?? "all",
+    type: searchParams.get("type") ?? "all",
+  }));
+  const [page, setPage] = useState(1);
+  const [showMap, setShowMap] = useState(false);
 
-  // Unique filter options
-  const parties = Array.from(
-    new Set(mockCandidates.map((c) => c.party.shortName)),
-  );
-  const provinces = Array.from(
-    new Set(mockCandidates.map((c) => c.constituency.province)),
-  );
-  const electionTypes = Array.from(
-    new Set(mockCandidates.map((c) => c.election.type)),
-  );
-
-  const partyOptions = useMemo(
-    () => [
-      { value: "all", label: "Semua Partai" },
-      ...parties.map((p) => ({ value: p, label: p })),
-    ],
-    [parties],
-  );
-
-  const provinceOptions = useMemo(
-    () => [
-      { value: "all", label: "Semua Wilayah" },
-      ...provinces.sort().map((prov) => ({ value: prov, label: prov })),
-    ],
-    [provinces],
-  );
-
-  const officeOptions = useMemo(
-    () => [
-      { value: "all", label: "Semua Jabatan" },
-      ...Object.entries(OFFICE_KIND_LABELS).map(([value, label]) => ({
-        value,
-        label,
-      })),
-    ],
-    [],
-  );
-
-  const electionOptions = useMemo(
-    () => [
-      { value: "all", label: "Semua Pemilu" },
-      ...electionTypes.map((type) => ({ value: type, label: type })),
-    ],
-    [electionTypes],
-  );
-
-  const activeFilters = [
-    selectedParty !== "all" && { key: "party", label: selectedParty },
-    selectedProvince !== "all" && { key: "province", label: selectedProvince },
-    selectedElectionType !== "all" && { key: "type", label: selectedElectionType },
-    selectedOffice !== "all" && {
-      key: "office",
-      label: OFFICE_KIND_LABELS[selectedOffice as keyof typeof OFFICE_KIND_LABELS],
+  const update = useCallback(
+    (patch: Partial<Filters>) => {
+      const next = { ...filters, ...patch };
+      setFilters(next);
+      setPage(1);
+      // Simpan filter di URL agar tautan bisa dibagikan
+      const params = new URLSearchParams(searchParams.toString());
+      (Object.keys(URL_KEYS) as (keyof typeof URL_KEYS)[]).forEach((key) => {
+        if (next[key] === "all") params.delete(URL_KEYS[key]);
+        else params.set(URL_KEYS[key], next[key]);
+      });
+      if (next.q.trim()) params.set("q", next.q.trim());
+      else params.delete("q");
+      const qs = params.toString();
+      window.history.replaceState(null, "", qs ? `/kandidat?${qs}` : "/kandidat");
     },
-  ].filter(Boolean) as { key: string; label: string }[];
+    [filters, searchParams],
+  );
 
-  const filteredCandidates = useMemo(() => {
+  const results = useMemo(() => {
+    const words = norm(filters.q).split(" ").filter(Boolean);
     return mockCandidates.filter((c) => {
-      // Search query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = c.name.toLowerCase().includes(q);
-        const matchesParty =
-          c.party.name.toLowerCase().includes(q) ||
-          c.party.shortName.toLowerCase().includes(q);
-        const matchesConstituency =
-          c.constituency.name.toLowerCase().includes(q) ||
-          c.constituency.province.toLowerCase().includes(q);
-        const matchesOffice = c.currentOffice?.title.toLowerCase().includes(q) ?? false;
-        if (!matchesName && !matchesParty && !matchesConstituency && !matchesOffice) {
-          return false;
-        }
+      if (filters.party !== "all" && c.party.shortName !== filters.party) return false;
+      if (filters.province !== "all" && c.constituency.province !== filters.province) return false;
+      if (filters.type !== "all" && c.election.type !== filters.type) return false;
+      if (filters.office !== "all" && c.currentOffice?.kind !== filters.office) return false;
+      if (words.length) {
+        const hay = norm(
+          `${c.name} ${c.party.name} ${c.party.shortName} ${c.constituency.name} ${c.constituency.province} ${c.currentOffice?.title ?? ""}`,
+        );
+        if (!words.every((w) => hay.includes(w))) return false;
       }
-
-      // Party filter
-      if (selectedParty !== "all" && c.party.shortName !== selectedParty) {
-        return false;
-      }
-
-      // Province filter
-      if (
-        selectedProvince !== "all" &&
-        c.constituency.province !== selectedProvince
-      ) {
-        return false;
-      }
-
-      // Election type filter
-      if (
-        selectedElectionType !== "all" &&
-        c.election.type !== selectedElectionType
-      ) {
-        return false;
-      }
-
-      // Office filter
-      if (selectedOffice !== "all" && c.currentOffice?.kind !== selectedOffice) {
-        return false;
-      }
-
       return true;
     });
-  }, [searchQuery, selectedParty, selectedProvince, selectedElectionType, selectedOffice]);
+  }, [filters]);
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredCandidates.length / CARDS_PER_PAGE),
-  );
+  const totalPages = Math.max(1, Math.ceil(results.length / CARDS_PER_PAGE));
+  const current = Math.min(page, totalPages);
+  const visible = results.slice((current - 1) * CARDS_PER_PAGE, current * CARDS_PER_PAGE);
+  const from = results.length ? (current - 1) * CARDS_PER_PAGE + 1 : 0;
+  const to = Math.min(current * CARDS_PER_PAGE, results.length);
 
-  const paginatedCandidates = useMemo(() => {
-    const start = (currentPage - 1) * CARDS_PER_PAGE;
-    return filteredCandidates.slice(start, start + CARDS_PER_PAGE);
-  }, [filteredCandidates, currentPage]);
+  const activeChips = [
+    filters.q.trim() && { key: "q" as const, label: `“${filters.q.trim()}”`, reset: { q: "" } },
+    filters.party !== "all" && { key: "party" as const, label: filters.party, reset: { party: "all" } },
+    filters.province !== "all" && { key: "province" as const, label: filters.province, reset: { province: "all" } },
+    filters.type !== "all" && { key: "type" as const, label: filters.type, reset: { type: "all" } },
+  ].filter(Boolean) as { key: string; label: string; reset: Partial<Filters> }[];
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedParty, selectedProvince, selectedElectionType, selectedOffice]);
+  const resetAll = () => update({ q: "", party: "all", province: "all", office: "all", type: "all" });
 
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
-
-  const pageStart =
-    filteredCandidates.length === 0 ? 0 : (currentPage - 1) * CARDS_PER_PAGE + 1;
-  const pageEnd = Math.min(currentPage * CARDS_PER_PAGE, filteredCandidates.length);
-
-  const updateProvinceInUrl = useCallback(
-    (province: string) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (province === "all") {
-        params.delete("provinsi");
-      } else {
-        params.set("provinsi", province);
-      }
-      const query = params.toString();
-      router.replace(query ? `/kandidat?${query}` : "/kandidat", {
-        scroll: false,
-      });
-    },
-    [router, searchParams],
-  );
-
-  const handleProvinceSelect = useCallback(
-    (province: string | null) => {
-      const next = province ?? "all";
-      setSelectedProvince(next);
-      updateProvinceInUrl(next);
-    },
-    [updateProvinceInUrl],
-  );
-
-  const handleProvinceDropdownChange = (province: string) => {
-    setSelectedProvince(province);
-    updateProvinceInUrl(province);
+  const goTo = (p: number) => {
+    setPage(p);
+    gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-xs text-ink-muted">
-          <Link href="/" className="hover:text-ink transition-colors">
-            Beranda
-          </Link>
-          <span className="opacity-40">/</span>
-          <span className="font-semibold text-ink">Kandidat</span>
-        </div>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2">
-              <span className="h-px w-8 bg-sage" />
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-sage">
-                Direktori publik
-              </p>
-            </div>
-            <h1 className="font-display text-3xl sm:text-4xl tracking-tight text-brand-800">
-              Rekam Jejak Kandidat
-            </h1>
-            <p className="text-sm text-ink-muted max-w-xl leading-relaxed">
-              Jelajahi kandidat serta pejabat aktif — gubernur, bupati, wali kota, dan
-              anggota DPR RI — lewat peta, pencarian, atau filter partai dan wilayah.
-            </p>
-          </div>
-          <div className="w-24 h-24 sm:w-32 sm:h-32 shrink-0 self-center">
-            <img
-              src="/images/assets/verifikator.png"
-              alt="Cari Rekam Jejak Kandidat"
-              className="w-full h-full object-contain drop-shadow-md"
+    <>
+      <PageHeader
+        crumbs={[{ label: "Beranda", href: "/" }, { label: "Direktori" }]}
+        eyebrow="Direktori publik"
+        title="Pejabat & kandidat"
+        description={
+          <>
+            {mockCandidates.length.toLocaleString("id-ID")} profil gubernur, bupati, wali kota, dan anggota DPR RI
+            masa jabatan 2024–2029. Cari nama, saring per partai atau wilayah, atau telusuri lewat peta.
+          </>
+        }
+      >
+        <Tabs items={OFFICE_TABS} value={filters.office} onChange={(office) => update({ office })} />
+      </PageHeader>
+
+      <Container className="space-y-6 py-8">
+        {/* Bilah alat */}
+        <div className="sticky top-[76px] z-20 rounded-[26px] border border-line bg-white/90 p-2 shadow-[0_18px_40px_-30px_rgba(18,19,23,0.45)] backdrop-blur-xl">
+          <div className="flex flex-col gap-2 lg:flex-row">
+            <SearchField
+              value={filters.q}
+              onChange={(q) => update({ q })}
+              placeholder="Cari nama, jabatan, kabupaten/kota, atau dapil"
+              className="flex-1"
             />
-          </div>
-        </div>
-      </div>
-
-      <div className="p-5 rounded-2xl bg-white border border-line space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div className="space-y-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sage">
-              Eksplorasi wilayah
-            </p>
-            <h2 className="font-display text-xl text-brand-800">
-              Peta kandidat Indonesia
-            </h2>
-            <p className="text-xs text-ink-muted max-w-2xl">
-              Klik provinsi untuk memfilter daftar. Provinsi berwarna menandai
-              wilayah yang punya data kandidat.
-            </p>
-          </div>
-          {selectedProvince !== "all" && (
-            <button
-              onClick={() => handleProvinceSelect(null)}
-              className="shrink-0 px-3 py-2 rounded-lg text-xs font-semibold text-brand-700 bg-[#F5F7FA] border border-line transition-colors hover:border-sage/40"
-            >
-              Tampilkan semua
-            </button>
-          )}
-        </div>
-
-        <IndonesiaMap
-          selectedProvince={
-            selectedProvince === "all" ? null : selectedProvince
-          }
-          provinceCounts={provinceCounts}
-          onProvinceSelect={handleProvinceSelect}
-          className="rounded-2xl overflow-hidden border border-line bg-cream"
-        />
-
-        {selectedProvince !== "all" && (
-          <p className="text-xs text-ink-soft">
-            Menampilkan kandidat dari{" "}
-            <strong className="text-ink">{selectedProvince}</strong>
-            {provinceCounts[selectedProvince]
-              ? ` · ${provinceCounts[selectedProvince]} kandidat`
-              : " · belum ada data kandidat"}
-          </p>
-        )}
-      </div>
-
-      {/* SEARCH AND FILTER BAR */}
-      <div className="rounded-2xl border border-line bg-white shadow-sm">
-        <div className="rounded-t-2xl border-b border-line bg-gradient-to-r from-brand-50/80 to-cream px-5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-sage">
-                Filter & Pencarian
-              </p>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Cari nama atau saring berdasarkan partai, wilayah, jabatan, dan jenis pemilu
-              </p>
-            </div>
-            {activeFilters.length > 0 && (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] lg:flex">
+              <SearchableSelect
+                label="Partai"
+                hideLabel
+                icon={<Landmark className="h-4 w-4" />}
+                value={filters.party}
+                onChange={(party) => update({ party })}
+                options={PARTY_OPTIONS}
+                searchPlaceholder="Cari partai…"
+                className="lg:w-[170px]"
+              />
+              <SearchableSelect
+                label="Provinsi"
+                hideLabel
+                icon={<MapPin className="h-4 w-4" />}
+                value={filters.province}
+                onChange={(province) => update({ province })}
+                options={PROVINCE_OPTIONS}
+                searchPlaceholder="Cari provinsi…"
+                className="lg:w-[190px]"
+              />
+              <SearchableSelect
+                label="Jenis pemilu"
+                hideLabel
+                icon={<SlidersHorizontal className="h-4 w-4" />}
+                value={filters.type}
+                onChange={(type) => update({ type })}
+                options={TYPE_OPTIONS}
+                searchPlaceholder="Cari…"
+                className="lg:w-[170px]"
+              />
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setSelectedParty("all");
-                  handleProvinceSelect(null);
-                  setSelectedElectionType("all");
-                  setSelectedOffice("all");
-                }}
-                className="rounded-full border border-line bg-white px-3 py-1.5 text-[11px] font-bold text-brand-700 transition hover:border-sage hover:text-sage"
+                onClick={() => setShowMap((v) => !v)}
+                aria-pressed={showMap}
+                className={cx(
+                  "inline-flex h-12 items-center justify-center gap-2 rounded-full border px-4 text-[14px] font-medium transition-colors",
+                  showMap ? "border-brand-800 bg-brand-800 text-cream" : "border-line bg-white text-ink hover:border-ink",
+                )}
               >
-                Reset semua
+                <MapIcon className="h-4 w-4" /> Peta
               </button>
-            )}
+            </div>
           </div>
         </div>
 
-        <div className="space-y-4 p-5">
-          {/* Search input */}
-          <div className="relative">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama, partai, jabatan, kabupaten/kota, atau dapil..."
-              className="w-full rounded-xl border border-line bg-cream py-3 pl-10 pr-4 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-sage"
+        {showMap && (
+          <section className="rounded-[26px] border border-line bg-white p-3 animate-fade-in sm:p-4">
+            <div className="flex flex-wrap items-end justify-between gap-3 px-2 pb-3 pt-1">
+              <div>
+                <p className="eyebrow text-ink-muted">Telusuri wilayah</p>
+                <h2 className="mt-1 font-display text-[24px] font-medium tracking-tight text-ink">
+                  {filters.province === "all" ? "Peta Indonesia" : filters.province}
+                </h2>
+                <p className="text-[13px] text-ink-muted">
+                  {filters.province === "all"
+                    ? "Klik provinsi untuk menyaring daftar. Warna lebih pekat berarti lebih banyak profil."
+                    : `${PROVINCE_COUNTS[filters.province] ?? 0} profil dari provinsi ini.`}
+                </p>
+              </div>
+              {filters.province !== "all" && (
+                <button type="button" onClick={() => update({ province: "all" })} className={buttonClass.outline}>
+                  Semua provinsi
+                </button>
+              )}
+            </div>
+            <IndonesiaMap
+              selectedProvince={filters.province === "all" ? null : filters.province}
+              provinceCounts={PROVINCE_COUNTS}
+              onProvinceSelect={(p) => update({ province: p ?? "all" })}
+              className="overflow-hidden rounded-2xl border border-line bg-cream"
             />
-            <svg
-              className="absolute left-3 top-3.5 h-5 w-5 text-ink-muted"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              aria-hidden
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
-          </div>
+          </section>
+        )}
 
-          {/* Searchable Filters */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <SearchableSelect
-              label="Partai Politik"
-              value={selectedParty}
-              onChange={setSelectedParty}
-              options={partyOptions}
-              placeholder="Semua Partai"
-              searchPlaceholder="Cari partai..."
-            />
-            <SearchableSelect
-              label="Provinsi / Wilayah"
-              value={selectedProvince}
-              onChange={handleProvinceDropdownChange}
-              options={provinceOptions}
-              placeholder="Semua Wilayah"
-              searchPlaceholder="Cari provinsi..."
-            />
-            <SearchableSelect
-              label="Jabatan Saat Ini"
-              value={selectedOffice}
-              onChange={setSelectedOffice}
-              options={officeOptions}
-              placeholder="Semua Jabatan"
-              searchPlaceholder="Cari jabatan..."
-            />
-            <SearchableSelect
-              label="Jenis Pemilu"
-              value={selectedElectionType}
-              onChange={setSelectedElectionType}
-              options={electionOptions}
-              placeholder="Semua Pemilu"
-              searchPlaceholder="Cari jenis pemilu..."
-            />
-          </div>
-
-          {/* Active filter chips */}
-          {activeFilters.length > 0 && (
+        {/* Ringkasan hasil */}
+        <div ref={gridRef} className="flex scroll-mt-40 flex-wrap items-center justify-between gap-3">
+          <p className="text-[13.5px] text-ink-muted">
+            {results.length ? (
+              <>
+                Menampilkan <strong className="font-semibold text-ink">{from}–{to}</strong> dari{" "}
+                <strong className="font-semibold text-ink">{results.length.toLocaleString("id-ID")}</strong> profil
+              </>
+            ) : (
+              "Tidak ada profil yang cocok"
+            )}
+          </p>
+          {activeChips.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                Filter aktif:
-              </span>
-              {activeFilters.map((filter) => (
-                <span
-                  key={filter.key}
-                  className="inline-flex items-center gap-1 rounded-full bg-sage/15 px-2.5 py-1 text-[11px] font-semibold text-brand-800 ring-1 ring-sage/25"
+              {activeChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => update(chip.reset)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-gold-50 px-3 py-1.5 text-[12.5px] font-medium text-sage transition-colors hover:bg-gold-100"
                 >
-                  {filter.label}
-                </span>
+                  {chip.label}
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ))}
+              <button type="button" onClick={resetAll} className="text-[12.5px] font-semibold text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+                Reset
+              </button>
+            </div>
+          )}
+        </div>
+
+        {results.length > 0 ? (
+          <>
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+              {visible.map((candidate) => (
+                <CandidateCard key={candidate.id} candidate={candidate} />
               ))}
             </div>
-          )}
-
-          {/* Filter stats */}
-          <div className="flex items-center justify-between border-t border-line pt-3 text-xs text-ink-muted">
-            <span>
-              {filteredCandidates.length > 0 ? (
-                <>
-                  Menampilkan <strong className="text-ink">{pageStart}–{pageEnd}</strong> dari{" "}
-                  <strong className="text-ink">{filteredCandidates.length}</strong> kandidat
-                </>
-              ) : (
-                <>
-                  Menampilkan <strong className="text-ink">0</strong> kandidat
-                </>
-              )}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* CANDIDATE CARDS GRID */}
-      {filteredCandidates.length > 0 ? (
-        <div className="space-y-8">
-          <div
-            id="kandidat-grid"
-            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5 items-start"
-          >
-            {paginatedCandidates.map((candidate) => (
-              <CandidateCard key={candidate.id} candidate={candidate} />
-            ))}
-          </div>
-
-          {totalPages > 1 && (
-            <div className="flex justify-center">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentPage((p) => Math.max(1, p - 1));
-                    document.getElementById("kandidat-grid")?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "start",
-                    });
-                  }}
-                  disabled={currentPage === 1}
-                  className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-2.5 text-xs font-bold text-brand-800 transition hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  ← Sebelumnya
-                </button>
-
-                {totalPages > 7 && (
-                  <span className="px-2 text-xs font-semibold text-ink-muted tabular-nums">
-                    Halaman {currentPage} dari {totalPages}
-                  </span>
-                )}
-
-                {totalPages <= 7 &&
-                  Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                    <button
-                      key={page}
-                      type="button"
-                      onClick={() => {
-                        setCurrentPage(page);
-                        document.getElementById("kandidat-grid")?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        });
-                      }}
-                      className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition ${
-                        currentPage === page
-                          ? "bg-brand-800 text-cream"
-                          : "border border-line bg-white text-ink-muted hover:border-sage hover:text-brand-800"
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  ))}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentPage((p) => Math.min(totalPages, p + 1));
-                    document.getElementById("kandidat-grid")?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "start",
-                    });
-                  }}
-                  disabled={currentPage === totalPages}
-                  className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-5 py-2.5 text-xs font-bold text-cream transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Selanjutnya →
-                </button>
-              </div>
+            <div className="pt-4">
+              <Pagination page={current} totalPages={totalPages} onChange={goTo} />
             </div>
-          )}
-        </div>
-      ) : (
-        <div className="p-12 text-center bg-white rounded-3xl border border-line space-y-3">
-          <div className="text-4xl">🔍</div>
-          <h3 className="text-base font-bold text-ink">
-            Kandidat Tidak Ditemukan
-          </h3>
-          <p className="text-xs text-ink-muted max-w-md mx-auto">
-            Silakan periksa kembali kata kunci pencarian atau sesuaikan filter
-            partai dan wilayah Anda.
-          </p>
-          <button
-            onClick={() => {
-              setSearchQuery("");
-              setSelectedParty("all");
-              handleProvinceSelect(null);
-              setSelectedElectionType("all");
-              setSelectedOffice("all");
-            }}
-            className="px-4 py-2 rounded-xl bg-brand-800 text-white text-xs font-bold"
-          >
-            Tampilkan Semua Kandidat
-          </button>
-        </div>
-      )}
-    </div>
+          </>
+        ) : (
+          <EmptyState
+            icon={<SearchX className="h-5 w-5" />}
+            title="Profil tidak ditemukan"
+            description="Periksa ejaan kata kunci, atau longgarkan filter partai, wilayah, dan jabatan."
+            action={
+              <button type="button" onClick={resetAll} className={buttonClass.primary}>
+                Tampilkan semua profil
+              </button>
+            }
+          />
+        )}
+      </Container>
+    </>
   );
 }
 
 export default function CandidateListPage() {
   return (
-    <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      <Suspense
-        fallback={
-          <div className="p-8 text-center text-xs text-ink-muted">
-            Memuat data kandidat...
-          </div>
-        }
-      >
-        <CandidateListContent />
+    <div className="min-h-screen pb-16">
+      <Suspense fallback={<div className="p-10 text-center text-[13px] text-ink-muted">Memuat direktori…</div>}>
+        <DirectoryContent />
       </Suspense>
     </div>
   );
